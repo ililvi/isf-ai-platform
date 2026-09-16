@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta
+        name="description"
+        content="여러 생성형 AI 모델을 통합하여 사용하는 ISF AI 플랫폼"
+    >
+
+    <title>ISF AI Platform</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/sty.css') }}"
+    >
+</head>
+
+<body>
+    <div class="app">
+        <!-- 왼쪽 사이드바 -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">ISF</div>
+
+                <div class="brand-text">
+                    <strong>ISF AI</strong>
+                    <span>통합 AI 플랫폼</span>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                class="new-chat-button"
+                id="newChatButton"
+            >
+                <span class="plus-icon">＋</span>
+                <span>새 대화</span>
+            </button>
+
+            <!-- 프로젝트 -->
+            <section class="sidebar-section">
+                <p class="sidebar-title">프로젝트</p>
+
+                <div id="projectList">
+                    <p class="empty-message">
+                        프로젝트가 없습니다.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 최근 대화 -->
+            <section class="sidebar-section history-section">
+                <p class="sidebar-title">최근 대화</p>
+
+                <div id="historyList">
+                    <p class="empty-message">
+                        저장된 대화가 없습니다.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 사용자 영역 -->
+            <div class="profile">
+                <div class="profile-image">나</div>
+
+                <div class="profile-text">
+                    <strong>내 워크스페이스</strong>
+                    <span>대화 데이터 관리</span>
+                </div>
+
+                <button
+                    type="button"
+                    class="profile-menu"
+                    aria-label="사용자 메뉴"
+                >
+                    •••
+                </button>
+            </div>
+        </aside>
+
+        <!-- 메인 채팅 화면 -->
+        <main class="main-content">
+            <!-- 상단바 -->
+            <header class="top-bar">
+                <div class="model-selector">
+                    <label
+                        for="modelSelect"
+                        class="screen-reader-only"
+                    >
+                        AI 모델 선택
+                    </label>
+
+                    <span class="model-status"></span>
+
+                    <select id="modelSelect">
+                        <option value="GPT">GPT</option>
+                        <option value="Claude">Claude</option>
+                        <option value="Gemini">Gemini</option>
+                    </select>
+
+                    <span class="model-arrow">⌄</span>
+                </div>
+
+                <div class="project-status">
+                    <span>현재 프로젝트</span>
+                    <strong id="currentProject">미분류</strong>
+                </div>
+            </header>
+
+            <!-- 대화 내용 -->
+            <section
+                class="chat-content"
+                id="messages"
+                aria-live="polite"
+            >
+                <div class="welcome" id="welcome">
+                    <div class="welcome-logo">ISF</div>
+
+                    <h1>무엇을 도와드릴까요?</h1>
+
+                    <p>
+                        사용할 AI 모델을 선택하고 질문을 입력해 주세요.
+                    </p>
+
+                    <div class="example-grid">
+                        <button
+                            type="button"
+                            class="example-button"
+                            data-message="이 프로젝트의 핵심 기능을 정리해줘"
+                        >
+                            <span class="example-icon">01</span>
+
+                            <strong>프로젝트 기능 정리</strong>
+
+                            <small>
+                                현재 프로젝트의 핵심 기능을 정리합니다.
+                            </small>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="example-button"
+                            data-message="현재 대화 내용을 요약해줘"
+                        >
+                            <span class="example-icon">02</span>
+
+                            <strong>대화 내용 요약</strong>
+
+                            <small>
+                                지금까지 진행한 대화를 요약합니다.
+                            </small>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="example-button"
+                            data-message="이 대화에 적합한 프로젝트를 추천해줘"
+                        >
+                            <span class="example-icon">03</span>
+
+                            <strong>프로젝트 자동 분류</strong>
+
+                            <small>
+                                대화를 분석해 적절한 프로젝트를 추천합니다.
+                            </small>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 메시지 입력 영역 -->
+            <footer class="composer-section">
+                <form
+                    class="composer"
+                    id="chatForm"
+                >
+                    <label
+                        for="messageInput"
+                        class="screen-reader-only"
+                    >
+                        메시지 입력
+                    </label>
+
+                    <textarea
+                        id="messageInput"
+                        rows="1"
+                        placeholder="무엇이든 물어보세요"
+                    ></textarea>
+
+                    <div class="composer-bottom">
+                        <button
+                            type="button"
+                            class="attach-button"
+                            id="attachButton"
+                            aria-label="파일 첨부"
+                        >
+                            ＋
+                        </button>
+
+                        <span
+                            class="selected-model"
+                            id="selectedModel"
+                        >
+                            GPT 사용 중
+                        </span>
+
+                        <button
+                            type="submit"
+                            class="send-button"
+                            id="sendButton"
+                            aria-label="메시지 전송"
+                        >
+                            ↑
+                        </button>
+                    </div>
+                </form>
+
+                <p class="notice">
+                    현재는 화면과 동작을 확인하는 초기 테스트 버전입니다.
+                </p>
+            </footer>
+        </main>
+    </div>
+
+    <script
+        src="{{ url_for('static', filename='js/static.js') }}"
+    ></script>
+</body>
+</html>
