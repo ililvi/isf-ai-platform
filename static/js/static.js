@@ -23,6 +23,9 @@ const sendButton =
     document.getElementById("sendButton");
 
 
+let isSending = false;
+
+
 function removeWelcomeScreen() {
     const welcome =
         document.getElementById("welcome");
@@ -35,13 +38,21 @@ function removeWelcomeScreen() {
 
 function createWelcomeScreen() {
     messages.innerHTML = `
-        <div class="welcome" id="welcome">
-            <div class="welcome-logo">ISF</div>
+        <div
+            class="welcome"
+            id="welcome"
+        >
+            <div class="welcome-logo">
+                ISF
+            </div>
 
-            <h1>무엇을 도와드릴까요?</h1>
+            <h1>
+                무엇을 도와드릴까요?
+            </h1>
 
             <p>
-                사용할 AI 모델을 선택하고 질문을 입력해 주세요.
+                사용할 AI 모델을 선택하고
+                질문을 입력해 주세요.
             </p>
 
             <div class="example-grid">
@@ -50,12 +61,17 @@ function createWelcomeScreen() {
                     class="example-button"
                     data-message="이 프로젝트의 핵심 기능을 정리해줘"
                 >
-                    <span class="example-icon">01</span>
+                    <span class="example-icon">
+                        01
+                    </span>
 
-                    <strong>프로젝트 기능 정리</strong>
+                    <strong>
+                        프로젝트 기능 정리
+                    </strong>
 
                     <small>
-                        현재 프로젝트의 핵심 기능을 정리합니다.
+                        현재 프로젝트의 핵심 기능을
+                        정리합니다.
                     </small>
                 </button>
 
@@ -64,12 +80,17 @@ function createWelcomeScreen() {
                     class="example-button"
                     data-message="현재 대화 내용을 요약해줘"
                 >
-                    <span class="example-icon">02</span>
+                    <span class="example-icon">
+                        02
+                    </span>
 
-                    <strong>대화 내용 요약</strong>
+                    <strong>
+                        대화 내용 요약
+                    </strong>
 
                     <small>
-                        지금까지 진행한 대화를 요약합니다.
+                        지금까지 진행한 대화를
+                        요약합니다.
                     </small>
                 </button>
 
@@ -78,12 +99,17 @@ function createWelcomeScreen() {
                     class="example-button"
                     data-message="이 대화에 적합한 프로젝트를 추천해줘"
                 >
-                    <span class="example-icon">03</span>
+                    <span class="example-icon">
+                        03
+                    </span>
 
-                    <strong>프로젝트 자동 분류</strong>
+                    <strong>
+                        프로젝트 자동 분류
+                    </strong>
 
                     <small>
-                        대화를 분석해 적절한 프로젝트를 추천합니다.
+                        대화를 분석해 적절한 프로젝트를
+                        추천합니다.
                     </small>
                 </button>
             </div>
@@ -134,7 +160,8 @@ function addMessage(
     const messageText =
         document.createElement("span");
 
-    messageText.textContent = text;
+    messageText.textContent =
+        text;
 
     messageContent.appendChild(
         messageText
@@ -144,18 +171,29 @@ function addMessage(
         messageContent
     );
 
-    messages.appendChild(message);
+    messages.appendChild(
+        message
+    );
 
     messages.scrollTop =
         messages.scrollHeight;
 }
 
 
-function sendMessage() {
+function updateSendButton() {
+    const isEmpty =
+        messageInput.value.trim() === "";
+
+    sendButton.disabled =
+        isEmpty || isSending;
+}
+
+
+async function sendMessage() {
     const text =
         messageInput.value.trim();
 
-    if (!text) {
+    if (!text || isSending) {
         return;
     }
 
@@ -169,22 +207,64 @@ function sendMessage() {
 
     messageInput.value = "";
     messageInput.style.height = "34px";
-    sendButton.disabled = true;
 
-    window.setTimeout(function () {
-        const testResponse =
-            `${modelName} API 연결 전 테스트 답변입니다. ` +
-            `현재는 화면과 동작만 확인할 수 있습니다.`;
+    isSending = true;
+    updateSendButton();
+
+    try {
+        const response = await fetch(
+            "/api/chat",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type":
+                        "application/json"
+                },
+
+                body: JSON.stringify({
+                    message: text,
+                    provider: modelName
+                })
+            }
+        );
+
+        const data =
+            await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error ||
+                "API 요청에 실패했습니다."
+            );
+        }
 
         addMessage(
             "assistant",
-            testResponse,
-            modelName
+            data.answer,
+            `${data.provider} · ${data.model}`
         );
 
-        sendButton.disabled = false;
+    } catch (error) {
+        console.error(
+            "채팅 오류:",
+            error
+        );
+
+        addMessage(
+            "assistant",
+            error.message ||
+                "응답을 불러오지 못했습니다.",
+            "오류"
+        );
+
+    } finally {
+        isSending = false;
+
+        updateSendButton();
+
         messageInput.focus();
-    }, 500);
+    }
 }
 
 
@@ -202,11 +282,11 @@ function connectExampleButtons() {
                     messageInput.value =
                         button.dataset.message;
 
-                    messageInput.focus();
-
                     messageInput.dispatchEvent(
                         new Event("input")
                     );
+
+                    messageInput.focus();
                 }
             );
         }
@@ -218,6 +298,7 @@ chatForm.addEventListener(
     "submit",
     function (event) {
         event.preventDefault();
+
         sendMessage();
     }
 );
@@ -231,6 +312,7 @@ messageInput.addEventListener(
             !event.shiftKey
         ) {
             event.preventDefault();
+
             sendMessage();
         }
     }
@@ -248,6 +330,8 @@ messageInput.addEventListener(
                 messageInput.scrollHeight,
                 180
             )}px`;
+
+        updateSendButton();
     }
 );
 
@@ -264,10 +348,17 @@ modelSelect.addEventListener(
 newChatButton.addEventListener(
     "click",
     function () {
+        if (isSending) {
+            return;
+        }
+
         createWelcomeScreen();
 
         messageInput.value = "";
         messageInput.style.height = "34px";
+
+        updateSendButton();
+
         messageInput.focus();
     }
 );
@@ -284,3 +375,4 @@ attachButton.addEventListener(
 
 
 connectExampleButtons();
+updateSendButton();
