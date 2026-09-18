@@ -190,20 +190,15 @@ function updateSendButton() {
 
 
 async function sendMessage() {
-    const text =
-        messageInput.value.trim();
+    const text = messageInput.value.trim();
 
     if (!text || isSending) {
         return;
     }
 
-    const modelName =
-        modelSelect.value;
+    const modelName = modelSelect.value; // gpt, claude, gemini 중 선택된 값
 
-    addMessage(
-        "user",
-        text
-    );
+    addMessage("user", text);
 
     messageInput.value = "";
     messageInput.style.height = "34px";
@@ -212,33 +207,24 @@ async function sendMessage() {
     updateSendButton();
 
     try {
-        const response = await fetch(
-            "/api/chat",
-            {
-                method: "POST",
+        const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                message: text,
+                provider: modelName // 백엔드로 선택한 모델 전달
+            })
+        });
 
-                headers: {
-                    "Content-Type":
-                        "application/json"
-                },
-
-                body: JSON.stringify({
-                    message: text,
-                    provider: modelName
-                })
-            }
-        );
-
-        const data =
-            await response.json();
+        const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(
-                data.error ||
-                "API 요청에 실패했습니다."
-            );
+            throw new Error(data.error || "API 요청에 실패했습니다.");
         }
 
+        // 백엔드에서 보내준 provider와 model 정보를 조합하여 화면에 표시
         addMessage(
             "assistant",
             data.answer,
@@ -246,23 +232,16 @@ async function sendMessage() {
         );
 
     } catch (error) {
-        console.error(
-            "채팅 오류:",
-            error
-        );
+        console.error("채팅 오류:", error);
 
         addMessage(
             "assistant",
-            error.message ||
-                "응답을 불러오지 못했습니다.",
+            error.message || "응답을 불러오지 못했습니다.",
             "오류"
         );
-
     } finally {
         isSending = false;
-
         updateSendButton();
-
         messageInput.focus();
     }
 }
