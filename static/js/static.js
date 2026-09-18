@@ -38,10 +38,7 @@ function removeWelcomeScreen() {
 
 function createWelcomeScreen() {
     messages.innerHTML = `
-        <div
-            class="welcome"
-            id="welcome"
-        >
+        <div class="welcome" id="welcome">
             <div class="welcome-logo">
                 ISF
             </div>
@@ -139,6 +136,21 @@ function addMessage(
     messageContent.className =
         "message-content";
 
+    /* 답변 내용을 먼저 표시 */
+    const messageText =
+        document.createElement("span");
+
+    messageText.className =
+        "message-text";
+
+    messageText.textContent =
+        text;
+
+    messageContent.appendChild(
+        messageText
+    );
+
+    /* 모델 이름을 답변 아래에 표시 */
     if (
         role === "assistant" &&
         modelName
@@ -157,16 +169,6 @@ function addMessage(
         );
     }
 
-    const messageText =
-        document.createElement("span");
-
-    messageText.textContent =
-        text;
-
-    messageContent.appendChild(
-        messageText
-    );
-
     message.appendChild(
         messageContent
     );
@@ -179,6 +181,95 @@ function addMessage(
         messages.scrollHeight;
 }
 
+/* 생각 중 표시 생성 */
+function addThinkingIndicator() {
+    removeWelcomeScreen();
+
+    const existingIndicator =
+        document.getElementById(
+            "thinkingMessage"
+        );
+
+    if (existingIndicator) {
+        existingIndicator.remove();
+    }
+
+    const message =
+        document.createElement("article");
+
+    message.className =
+        "message assistant thinking-message";
+
+    message.id =
+        "thinkingMessage";
+
+    message.setAttribute(
+        "role",
+        "status"
+    );
+
+    message.setAttribute(
+        "aria-label",
+        "AI가 답변을 생성하고 있습니다."
+    );
+
+    const messageContent =
+        document.createElement("div");
+
+    messageContent.className =
+        "message-content";
+
+    const thinkingBubble =
+        document.createElement("div");
+
+    thinkingBubble.className =
+        "thinking-bubble";
+
+    const thinkingDots =
+        document.createElement("span");
+
+    thinkingDots.className =
+        "thinking-dots";
+
+    for (let index = 0; index < 3; index += 1) {
+        const dot =
+            document.createElement("span");
+
+        thinkingDots.appendChild(dot);
+    }
+
+    thinkingBubble.appendChild(
+        thinkingDots
+    );
+
+    messageContent.appendChild(
+        thinkingBubble
+    );
+
+    message.appendChild(
+        messageContent
+    );
+
+    messages.appendChild(
+        message
+    );
+
+    messages.scrollTop =
+        messages.scrollHeight;
+
+    return message;
+}
+
+
+/* 생각 중 표시 제거 */
+function removeThinkingIndicator(
+    indicator
+) {
+    if (indicator && indicator.isConnected) {
+        indicator.remove();
+    }
+}
+
 
 function updateSendButton() {
     const isEmpty =
@@ -189,16 +280,32 @@ function updateSendButton() {
 }
 
 
+function updateSelectedModelText() {
+    const selectedOption =
+        modelSelect.options[
+            modelSelect.selectedIndex
+        ];
+
+    selectedModel.textContent =
+        `${selectedOption.textContent.trim()} 사용 중`;
+}
+
+
 async function sendMessage() {
-    const text = messageInput.value.trim();
+    const text =
+        messageInput.value.trim();
 
     if (!text || isSending) {
         return;
     }
 
-    const modelName = modelSelect.value; // gpt, claude, gemini 중 선택된 값
+    const provider =
+        modelSelect.value;
 
-    addMessage("user", text);
+    addMessage(
+        "user",
+        text
+    );
 
     messageInput.value = "";
     messageInput.style.height = "34px";
@@ -206,40 +313,71 @@ async function sendMessage() {
     isSending = true;
     updateSendButton();
 
-    try {
-        const response = await fetch("/api/chat", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                message: text,
-                provider: modelName // 백엔드로 선택한 모델 전달
-            })
-        });
+    /* API 요청 직전에 표시 */
+    const thinkingIndicator =
+        addThinkingIndicator();
 
-        const data = await response.json();
+    try {
+        const response =
+            await fetch(
+                "/api/chat",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body: JSON.stringify({
+                        message: text,
+                        provider: provider
+                    })
+                }
+            );
+
+        const data =
+            await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || "API 요청에 실패했습니다.");
+            throw new Error(
+                data.error ||
+                "API 요청에 실패했습니다."
+            );
         }
 
-        // 백엔드에서 보내준 provider와 model 정보를 조합하여 화면에 표시
+        /* 답변을 표시하기 전에 제거 */
+        removeThinkingIndicator(
+            thinkingIndicator
+        );
+
         addMessage(
             "assistant",
             data.answer,
-            `${data.provider} · ${data.model}`
+            provider
+        );
+    } catch (error) {
+        console.error(
+            "채팅 오류:",
+            error
         );
 
-    } catch (error) {
-        console.error("채팅 오류:", error);
+        removeThinkingIndicator(
+            thinkingIndicator
+        );
 
         addMessage(
             "assistant",
-            error.message || "응답을 불러오지 못했습니다.",
+            error.message ||
+            "응답을 불러오지 못했습니다.",
             "오류"
         );
     } finally {
+        /* 오류가 생겨도 반드시 제거 */
+        removeThinkingIndicator(
+            thinkingIndicator
+        );
+
         isSending = false;
         updateSendButton();
         messageInput.focus();
@@ -318,8 +456,7 @@ messageInput.addEventListener(
 modelSelect.addEventListener(
     "change",
     function () {
-        selectedModel.textContent =
-            `${modelSelect.value} 사용 중`;
+        updateSelectedModelText();
     }
 );
 
@@ -337,7 +474,6 @@ newChatButton.addEventListener(
         messageInput.style.height = "34px";
 
         updateSendButton();
-
         messageInput.focus();
     }
 );
@@ -354,4 +490,5 @@ attachButton.addEventListener(
 
 
 connectExampleButtons();
+updateSelectedModelText();
 updateSendButton();

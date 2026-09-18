@@ -513,10 +513,13 @@ button {
 
 .model-label {
     display: block;
-    margin-bottom: 7px;
-    color: var(--navy-700);
-    font-size: 13px;
-    font-weight: 750;
+    margin-top: 9px;
+    margin-bottom: 0;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-transform: lowercase;
 }
 
 /* 입력 영역 */
@@ -678,5 +681,80 @@ button {
 
     .message-content {
         max-width: 90%;
+    }
+}
+
+/* AI 생각 중 표시 */
+
+.thinking-message {
+    justify-content: flex-start;
+}
+
+.message.assistant.thinking-message .message-content {
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+}
+
+.thinking-bubble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    height: 42px;
+    padding: 0 15px;
+    border: 1px solid var(--navy-200);
+    border-radius: 17px;
+    border-bottom-left-radius: 5px;
+    background: var(--navy-100);
+    box-shadow: 0 5px 15px rgba(11, 25, 48, 0.08);
+}
+
+.thinking-text {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.thinking-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 16px;
+}
+
+.thinking-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--navy-500);
+    animation: thinking-bounce 1.2s infinite ease-in-out;
+}
+
+.thinking-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.thinking-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes thinking-bounce {
+    0%,
+    60%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.45;
+    }
+
+    30% {
+        transform: translateY(-5px);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .thinking-dots span {
+        animation: none;
+        opacity: 0.8;
     }
 }
