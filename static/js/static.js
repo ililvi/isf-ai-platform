@@ -22,8 +22,12 @@ const attachButton =
 const sendButton =
     document.getElementById("sendButton");
 
+const historyList =
+    document.getElementById("historyList");
+
 
 let isSending = false;
+let currentConversationId = null;
 
 
 function removeWelcomeScreen() {
@@ -67,8 +71,7 @@ function createWelcomeScreen() {
                     </strong>
 
                     <small>
-                        현재 프로젝트의 핵심 기능을
-                        정리합니다.
+                        현재 프로젝트의 핵심 기능을 정리합니다.
                     </small>
                 </button>
 
@@ -86,8 +89,7 @@ function createWelcomeScreen() {
                     </strong>
 
                     <small>
-                        지금까지 진행한 대화를
-                        요약합니다.
+                        지금까지 진행한 대화를 요약합니다.
                     </small>
                 </button>
 
@@ -105,8 +107,7 @@ function createWelcomeScreen() {
                     </strong>
 
                     <small>
-                        대화를 분석해 적절한 프로젝트를
-                        추천합니다.
+                        대화를 분석해 적절한 프로젝트를 추천합니다.
                     </small>
                 </button>
             </div>
@@ -136,7 +137,6 @@ function addMessage(
     messageContent.className =
         "message-content";
 
-    /* 답변 내용을 먼저 표시 */
     const messageText =
         document.createElement("span");
 
@@ -150,7 +150,6 @@ function addMessage(
         messageText
     );
 
-    /* 모델 이름을 답변 아래에 표시 */
     if (
         role === "assistant" &&
         modelName
@@ -181,17 +180,17 @@ function addMessage(
         messages.scrollHeight;
 }
 
-/* 생각 중 표시 생성 */
+
 function addThinkingIndicator() {
     removeWelcomeScreen();
 
-    const existingIndicator =
+    const oldIndicator =
         document.getElementById(
             "thinkingMessage"
         );
 
-    if (existingIndicator) {
-        existingIndicator.remove();
+    if (oldIndicator) {
+        oldIndicator.remove();
     }
 
     const message =
@@ -231,7 +230,11 @@ function addThinkingIndicator() {
     thinkingDots.className =
         "thinking-dots";
 
-    for (let index = 0; index < 3; index += 1) {
+    for (
+        let index = 0;
+        index < 3;
+        index += 1
+    ) {
         const dot =
             document.createElement("span");
 
@@ -261,11 +264,13 @@ function addThinkingIndicator() {
 }
 
 
-/* 생각 중 표시 제거 */
 function removeThinkingIndicator(
     indicator
 ) {
-    if (indicator && indicator.isConnected) {
+    if (
+        indicator &&
+        indicator.isConnected
+    ) {
         indicator.remove();
     }
 }
@@ -281,13 +286,195 @@ function updateSendButton() {
 
 
 function updateSelectedModelText() {
-    const selectedOption =
-        modelSelect.options[
-            modelSelect.selectedIndex
-        ];
-
     selectedModel.textContent =
-        `${selectedOption.textContent.trim()} 사용 중`;
+        `${modelSelect.value} 사용 중`;
+}
+
+
+function setActiveHistoryItem() {
+    const historyItems =
+        document.querySelectorAll(
+            ".history-item"
+        );
+
+    historyItems.forEach(
+        function (item) {
+            const itemId =
+                Number(
+                    item.dataset.conversationId
+                );
+
+            item.classList.toggle(
+                "active",
+                itemId ===
+                    currentConversationId
+            );
+        }
+    );
+}
+
+
+async function loadConversations() {
+    try {
+        const response =
+            await fetch(
+                "/api/conversations"
+            );
+
+        const data =
+            await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error ||
+                "최근 대화를 불러오지 못했습니다."
+            );
+        }
+
+        historyList.innerHTML = "";
+
+        if (
+            !data.conversations ||
+            data.conversations.length === 0
+        ) {
+            const emptyMessage =
+                document.createElement("p");
+
+            emptyMessage.className =
+                "empty-message";
+
+            emptyMessage.textContent =
+                "저장된 대화가 없습니다.";
+
+            historyList.appendChild(
+                emptyMessage
+            );
+
+            return;
+        }
+
+        data.conversations.forEach(
+            function (conversation) {
+                const button =
+                    document.createElement(
+                        "button"
+                    );
+
+                button.type =
+                    "button";
+
+                button.className =
+                    "history-item";
+
+                button.dataset.conversationId =
+                    conversation.id;
+
+                button.textContent =
+                    conversation.title;
+
+                button.addEventListener(
+                    "click",
+                    function () {
+                        if (isSending) {
+                            return;
+                        }
+
+                        loadConversation(
+                            conversation.id
+                        );
+                    }
+                );
+
+                historyList.appendChild(
+                    button
+                );
+            }
+        );
+
+        setActiveHistoryItem();
+
+    } catch (error) {
+        console.error(
+            "최근 대화 조회 오류:",
+            error
+        );
+
+        historyList.innerHTML = "";
+
+        const errorMessage =
+            document.createElement("p");
+
+        errorMessage.className =
+            "empty-message";
+
+        errorMessage.textContent =
+            "최근 대화를 불러오지 못했습니다.";
+
+        historyList.appendChild(
+            errorMessage
+        );
+    }
+}
+
+
+async function loadConversation(
+    conversationId
+) {
+    try {
+        const response =
+            await fetch(
+                `/api/conversations/${conversationId}/messages`
+            );
+
+        const data =
+            await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error ||
+                "대화를 불러오지 못했습니다."
+            );
+        }
+
+        currentConversationId =
+            conversationId;
+
+        messages.innerHTML = "";
+
+        if (
+            !data.messages ||
+            data.messages.length === 0
+        ) {
+            createWelcomeScreen();
+        } else {
+            data.messages.forEach(
+                function (savedMessage) {
+                    addMessage(
+                        savedMessage.role,
+                        savedMessage.content,
+                        savedMessage.role ===
+                            "assistant"
+                            ? savedMessage.provider
+                            : ""
+                    );
+                }
+            );
+        }
+
+        setActiveHistoryItem();
+        messageInput.focus();
+
+    } catch (error) {
+        console.error(
+            "대화 불러오기 오류:",
+            error
+        );
+
+        alert(
+            error.message ||
+            "대화를 불러오지 못했습니다."
+        );
+    }
 }
 
 
@@ -313,7 +500,6 @@ async function sendMessage() {
     isSending = true;
     updateSendButton();
 
-    /* API 요청 직전에 표시 */
     const thinkingIndicator =
         addThinkingIndicator();
 
@@ -330,6 +516,8 @@ async function sendMessage() {
                     },
 
                     body: JSON.stringify({
+                        conversation_id:
+                            currentConversationId,
                         message: text,
                         provider: provider
                     })
@@ -346,7 +534,9 @@ async function sendMessage() {
             );
         }
 
-        /* 답변을 표시하기 전에 제거 */
+        currentConversationId =
+            data.conversation_id;
+
         removeThinkingIndicator(
             thinkingIndicator
         );
@@ -354,8 +544,11 @@ async function sendMessage() {
         addMessage(
             "assistant",
             data.answer,
-            provider
+            data.provider || provider
         );
+
+        await loadConversations();
+
     } catch (error) {
         console.error(
             "채팅 오류:",
@@ -372,8 +565,8 @@ async function sendMessage() {
             "응답을 불러오지 못했습니다.",
             "오류"
         );
+
     } finally {
-        /* 오류가 생겨도 반드시 제거 */
         removeThinkingIndicator(
             thinkingIndicator
         );
@@ -468,12 +661,16 @@ newChatButton.addEventListener(
             return;
         }
 
+        currentConversationId = null;
+
         createWelcomeScreen();
 
         messageInput.value = "";
         messageInput.style.height = "34px";
 
+        setActiveHistoryItem();
         updateSendButton();
+
         messageInput.focus();
     }
 );
@@ -492,3 +689,4 @@ attachButton.addEventListener(
 connectExampleButtons();
 updateSelectedModelText();
 updateSendButton();
+loadConversations();
