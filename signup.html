@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>회원가입 - ISF AI Platform</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+</head>
+<body class="auth-page">
+    <div class="auth-container">
+        <div class="auth-header">
+            <div class="brand-icon">ISF</div>
+            <h2>회원가입</h2>
+            <p>ISF AI 통합 플랫폼 계정을 생성합니다.</p>
+        </div>
+
+        <form id="signupForm" class="auth-form" onsubmit="handleSignup(event)" novalidate>
+            <!-- 1. 이름 입력 -->
+            <div class="form-group">
+                <label for="username">이름 (사용자명)</label>
+                <input type="text" id="username" placeholder="홍길동" required>
+            </div>
+
+            <!-- 2. 이메일 입력 -->
+            <div class="form-group">
+                <label for="email">이메일 계정</label>
+                <input type="email" id="email" placeholder="example@email.com" required onblur="checkEmailDuplicate()">
+                <span id="emailError" class="error-msg">이미 등록된 이메일입니다.</span>
+            </div>
+
+            <!-- 3. 비밀번호 입력 -->
+            <div class="form-group">
+                <label for="password">비밀번호</label>
+                <input type="password" id="password" placeholder="8자 이상 입력" required oninput="validatePassword()">
+            </div>
+
+            <!-- 4. 비밀번호 재확인 -->
+            <div class="form-group">
+                <label for="confirmPassword">비밀번호 재확인</label>
+                <input type="password" id="confirmPassword" placeholder="비밀번호 다시 입력" required oninput="validatePassword()">
+                <span id="pwError" class="error-msg">비밀번호가 일치하지 않습니다.</span>
+            </div>
+
+            <!-- 5. 약관 동의 -->
+            <div class="checkbox-group">
+                <input type="checkbox" id="terms">
+                <label for="terms">[필수] 서비스 이용 및 데이터 수집·이용 약관에 동의합니다.</label>
+            </div>
+
+            <button type="submit" class="auth-submit-btn">가입하기</button>
+        </form>
+
+        <div class="auth-footer">
+            <span>이미 계정이 있으신가요?</span>
+            <a href="/login.html">로그인</a>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/signup.js') }}"></script>
+</body>
+</html>

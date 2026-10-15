@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>내 정보 - ISF AI Platform</title>
+    <!-- profile 전용 CSS 연결 -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+</head>
+<body>
+    <div class="profile-layout">
+        <!-- 상단 헤더 & 뒤로가기 -->
+        <header class="profile-header">
+            <a href="/" class="back-button">← 메인으로 돌아가기</a>
+            <h1>내 정보 및 API 설정</h1>
+        </header>
+
+        <main class="profile-content">
+            <!-- 1. 기본 프로필 정보 카드 -->
+            <section class="card">
+                <h2 class="card-title">계정 정보</h2>
+                <div class="user-info-grid">
+                    <div class="info-group">
+                        <label>이메일 계정</label>
+                        <p id="userEmail">로딩 중...</p>
+                    </div>
+                    <div class="info-group">
+                        <label>가입일</label>
+                        <p id="createdAt">로딩 중...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. 개인 API 키 관리 카드 (Google Gemini 전용) -->
+            <section class="card">
+                <h2 class="card-title">개인 API 키 관리</h2>
+                <p class="card-desc">발급받으신 Google Gemini API 키를 입력하면 본인의 토큰을 직접 활용할 수 있습니다.</p>
+                
+                <form id="apiKeyForm">
+                    <div class="form-group">
+                        <label for="apiKeyInput">Gemini API Key 입력</label>
+                        <div class="key-input-wrapper">
+                            <input type="password" id="apiKeyInput" class="input-text" placeholder="AIzaSy..." required>
+                            <button type="button" id="toggleKeyBtn" class="btn-secondary" onclick="toggleKeyVisibility()">보기</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-primary">API 키 저장 및 연결</button>
+
+                    <!-- API 키 연결 상태 및 지원 모델 표시 영역 -->
+                    <div id="apiKeyStatusCard" style="display: none; margin-top: 16px; padding: 12px; background: #1a271d; border: 1px solid #2e7d32; border-radius: 8px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-weight: bold; color: #4caf50;">
+                            <span>🟢 API 키 연결 완료</span>
+                            <span id="providerBadge" style="font-size: 11px; background: #2e7d32; color: #fff; padding: 2px 6px; border-radius: 4px;">Google Gemini</span>
+                        </div>
+                        <div style="margin-top: 8px; font-size: 13px; color: #ccc;">
+                            <span>사용 가능 모델: </span>
+                            <strong id="availableModels" style="color: #fff;">-</strong>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <!-- 3. 토큰 및 API 사용 현황 카드 -->
+            <section class="card">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                    <h2 class="card-title" style="margin: 0;">API 사용 현황</h2>
+                    <button type="button" onclick="fetchTokenUsage()" class="btn-secondary" style="font-size: 12px; padding: 4px 8px;">새로고침</button>
+                </div>
+                
+                <div class="usage-stats-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px;">
+                    <!-- 1. 누적 사용 토큰 -->
+                    <div class="stat-box" style="background: #1e1e24; padding: 16px; border-radius: 8px; border: 1px solid #333;">
+                        <span style="color: #aaa; font-size: 13px;">누적 사용 토큰</span>
+                        <div style="font-size: 24px; font-weight: bold; color: #4caf50; margin-top: 8px;">
+                            <span id="usedTokens">0</span> <span style="font-size: 14px; color: #888;">Tokens</span>
+                        </div>
+                    </div>
+
+                    <!-- 2. 총 API 요청 횟수 -->
+                    <div class="stat-box" style="background: #1e1e24; padding: 16px; border-radius: 8px; border: 1px solid #333;">
+                        <span style="color: #aaa; font-size: 13px;">총 요청 횟수</span>
+                        <div style="font-size: 24px; font-weight: bold; color: #2196f3; margin-top: 8px;">
+                            <span id="requestCount">0</span> <span style="font-size: 14px; color: #888;">회</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+</body>
+</html>

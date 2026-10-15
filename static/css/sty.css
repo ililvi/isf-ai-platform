@@ -181,8 +181,7 @@ button {
     line-height: 1.5;
 }
 
-.project-item,
-.history-item {
+.project-item {
     display: flex;
     align-items: center;
     gap: 9px;
@@ -201,74 +200,78 @@ button {
     white-space: nowrap;
 }
 
-.project-item:hover,
-.history-item:hover {
+.project-item:hover {
     background: rgba(255, 255, 255, 0.08);
 }
 
-.project-item.active,
-.history-item.active {
+.project-item.active {
     color: var(--white);
     background: rgba(100, 143, 189, 0.25);
 }
 
-.profile {
+/* 최근 대화 스레드 아이템 및 삭제 버튼 스타일 */
+.history-item {
     display: flex;
     align-items: center;
-    gap: 9px;
-    min-height: 55px;
-    padding: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 40px;
+    margin-bottom: 3px;
+    padding: 8px 11px;
+    border: none;
+    background: transparent;
+    color: var(--navy-100);
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 14px;
+    text-align: left;
+    transition: background-color 0.2s;
+    position: relative;
+    box-sizing: border-box;
 }
 
-.profile:hover {
-    background: rgba(255, 255, 255, 0.06);
+.history-item:hover {
+    background: rgba(255, 255, 255, 0.08);
 }
 
-.profile-image {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 35px;
-    height: 35px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    color: var(--navy-900);
-    background: var(--navy-200);
-    font-size: 12px;
-    font-weight: 700;
+.history-item.active {
+    color: var(--white);
+    background: rgba(100, 143, 189, 0.25);
+    font-weight: 500;
 }
 
-.profile-text {
-    min-width: 0;
+.history-title {
     flex: 1;
-}
-
-.profile-text strong,
-.profile-text span {
-    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    padding-right: 8px;
 }
 
-.profile-text strong {
-    color: var(--white);
-    font-size: 13px;
+/* 기본 상태에서는 숨김 */
+.history-delete-btn {
+    opacity: 0;
+    background: none;
+    border: none;
+    color: #888;
+    cursor: pointer;
+    padding: 2px 6px;
+    font-size: 14px;
+    border-radius: 4px;
+    transition: opacity 0.2s, color 0.2s, background-color 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.profile-text span {
-    margin-top: 2px;
-    color: var(--navy-300);
-    font-size: 11px;
+/* 대화 항목에 마우스 호버 시 휴지통 버튼 노출 */
+.history-item:hover .history-delete-btn {
+    opacity: 1;
 }
 
-.profile-menu {
-    padding: 5px;
-    border: 0;
-    color: var(--navy-300);
-    background: transparent;
+.history-delete-btn:hover {
+    color: #ff5252;
+    background-color: rgba(255, 82, 82, 0.15);
 }
 
 /* 메인 채팅 화면 */
@@ -757,4 +760,211 @@ button {
         animation: none;
         opacity: 0.8;
     }
+}
+
+/* ==========================================================
+   프로필 & 드롭다운 메뉴 (정렬 및 식별성 완벽 보정)
+   ========================================================== */
+.profile {
+    position: relative;
+    display: flex;
+    align-items: center;               /* 수직 중앙 정렬 */
+    justify-content: space-between;    /* 좌측 정보 & 우측 버튼 양끝 배치 */
+    gap: 8px;
+    min-height: 55px;
+    padding: 8px 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    margin-top: auto;
+}
+
+.profile:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+/* 이미지 + 텍스트 묶음 가로 정렬 */
+.profile-info {
+    display: flex;
+    align-items: center;               /* 수직 중앙 정렬 */
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.profile-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 35px;
+    height: 35px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    color: var(--navy-900, #0f172a);
+    background: var(--navy-200, #e2e8f0);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.profile-text {
+    min-width: 0;
+    flex: 1;
+}
+
+.profile-text strong,
+.profile-text span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.profile-text strong {
+    color: var(--white, #ffffff);
+    font-size: 13px;
+}
+
+.profile-text span {
+    margin-top: 2px;
+    color: var(--navy-300, #94a3b8);
+    font-size: 11px;
+}
+
+/* 우측 ... 버튼 */
+.profile-menu {
+    padding: 6px;
+    border: 0;
+    color: var(--navy-300, #94a3b8);
+    background: transparent;
+    cursor: pointer;
+    font-size: 14px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-menu:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+/* 드롭다운 영역 설정 */
+.dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+/* 팝업 상자 스타일 (어두운 배경 + 또렷한 테두리) */
+.dropdown-menu {
+    display: none;                  /* 기본 숨김 */
+    position: absolute;
+    bottom: 100%;                   /* 버튼 위쪽으로 띄움 */
+    right: 0;
+    margin-bottom: 8px;
+    background-color: #25262b;      /* 선명한 다크 카드 배경색 */
+    border: 1px solid #484b51;       /* 경계선 구분감 상승 */
+    border-radius: 8px;
+    min-width: 140px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    z-index: 9999;
+}
+
+.dropdown-menu.show {
+    display: flex;
+    flex-direction: column;
+}
+
+/* 드롭다운 메뉴 글자 (선명한 흰색 가독성 확보) */
+.dropdown-item {
+    display: block;
+    padding: 12px 16px;
+    color: #ffffff !important;         /* 브라우저 기본 파란색 링크 덮어쓰기 */
+    text-decoration: none !important;    /* 밑줄 제거 */
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.dropdown-item:visited,
+.dropdown-item:link,
+.dropdown-item:active {
+    color: #ffffff !important;
+    text-decoration: none !important;
+}
+
+.dropdown-item:hover {
+    background-color: #5865f2;       /* 포인트 컬러 강조 */
+    color: #ffffff !important;
+}
+
+/* 파일 미리보기 칩 스타일 (채팅창 내부 정렬) */
+.file-preview-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #1e1e24;
+    color: #4caf50;
+    border: 1px solid #2e7d32;
+    padding: 6px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    margin: 8px 0 4px 0;
+    width: fit-content;
+}
+
+.remove-file-btn {
+    background: none;
+    border: none;
+    color: #ff5252;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+    padding: 0 2px;
+}
+
+/* 채팅창 내 이미지 스타일 */
+.message-content img {
+    max-width: 100%;
+    max-height: 400px;
+    border-radius: 8px;
+    margin-top: 8px;
+    display: block;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+/* 이미지 생성 중 로딩 카드 스타일 */
+.image-loading-container {
+    position: relative;
+    margin-top: 10px;
+    min-height: 180px;
+    width: 100%;
+    max-width: 400px;
+    background: #1e1e24;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed #4a4b53;
+}
+
+.image-spinner {
+    color: #a0a0ab;
+    font-size: 14px;
+    font-weight: 500;
+    animation: pulse 1.5s infinite ease-in-out;
+}
+
+@keyframes pulse {
+    0% { opacity: 0.4; }
+    50% { opacity: 1; }
+    100% { opacity: 0.4; }
+}
+
+.image-loading-container img {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    display: block;
 }

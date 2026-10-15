@@ -38,13 +38,24 @@
                 </div>
             </section>
 
+            <!-- 프로필 영역 & 드롭다운 메뉴 -->
             <div class="profile">
-                <div class="profile-image">나</div>
-                <div class="profile-text">
-                    <strong>내 워크스페이스</strong>
-                    <span>대화 데이터 관리</span>
+                <div class="profile-info">
+                    <div class="profile-image">나</div>
+                    <div class="profile-text">
+                        <strong>내 워크스페이스</strong>
+                        <span>대화 데이터 관리</span>
+                    </div>
                 </div>
-                <button type="button" class="profile-menu" aria-label="사용자 메뉴">•••</button>
+
+                <div class="dropdown">
+                    <button type="button" class="profile-menu" id="profileMenuBtn" aria-label="사용자 메뉴">•••</button>
+                    <div class="dropdown-menu" id="profileDropdown">
+                        <a href="/profile.html" class="dropdown-item">내 정보</a>
+                        <a href="/login.html" class="dropdown-item">로그인</a>
+                        <a href="/signup.html" class="dropdown-item">회원가입</a>
+                    </div>
+                </div>
             </div>
         </aside>
 
@@ -56,7 +67,7 @@
                     <select id="modelSelect">
                         <option value="gpt">GPT-4o Mini (OpenAI)</option>
                         <option value="claude">Claude 3.5 Sonnet (Anthropic)</option>
-                        <option value="gemini">Gemini 3.6 Flash (Google)</option>
+                        <option value="gemini">Gemini 3.5 Flash Lite (Google)</option>
                     </select>
                     <span class="model-arrow">⌄</span>
                 </div>
@@ -93,21 +104,28 @@
                 </div>
             </section>
 
-            <footer class="composer-section">
-                <form class="composer" id="chatForm">
-                    <textarea id="messageInput" rows="1" placeholder="무엇이든 물어보세요"></textarea>
-                    <div class="composer-bottom">
-                        <button type="button" class="attach-button" id="attachButton" aria-label="파일 첨부">＋</button>
-                        <span class="selected-model" id="selectedModel">GPT 사용 중</span>
-                        <button type="submit" class="send-button" id="sendButton" aria-label="메시지 전송">↑</button>
-                    </div>
-                </form>
-                <p class="notice">현재는 화면과 동작을 확인하는 초기 테스트 버전입니다.</p>
-            </footer>
+        <footer class="composer-section">
+    <form class="composer" id="chatForm">
+        <!-- 🌟 파일 칩을 form 안쪽 맨 위로 이동 -->
+        <div id="filePreviewContainer" class="file-preview-container" style="display: none;">
+            <span id="fileNameDisplay"></span>
+            <button type="button" id="removeFileBtn" class="remove-file-btn">✕</button>
+        </div>
+
+        <input type="file" id="fileInput" accept="image/*,.pdf,.txt,.csv,.json,.md" style="display: none;">
+        
+        <textarea id="messageInput" rows="1" placeholder="무엇이든 물어보세요"></textarea>
+        <div class="composer-bottom">
+            <button type="button" class="attach-button" id="attachButton" aria-label="파일 첨부">＋</button>
+            <span class="selected-model" id="selectedModel">GPT 사용 중</span>
+            <button type="submit" class="send-button" id="sendButton" aria-label="메시지 전송">↑</button>
+        </div>
+    </form>
+    <p class="notice">현재는 화면과 동작을 확인하는 초기 테스트 버전입니다.</p>
+</footer>
         </main>
     </div>
 
-    <!-- static/js/static.js 경로 연결 -->
     <script src="{{ url_for('static', filename='js/static.js') }}"></script>
 </body>
 </html>

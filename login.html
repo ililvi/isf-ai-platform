@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>로그인 - ISF AI Platform</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+</head>
+<body class="auth-page">
+    <div class="auth-container">
+        <div class="auth-header">
+            <div class="brand-icon">ISF</div>
+            <h2>로그인</h2>
+            <p>서비스 이용을 위해 로그인해 주세요.</p>
+        </div>
+
+        <form id="loginForm" class="auth-form" onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label for="email">이메일 계정</label>
+                <input type="email" id="email" placeholder="example@email.com" required>
+            </div>
+
+            <div class="form-group">
+                <label for="password">비밀번호</label>
+                <input type="password" id="password" placeholder="비밀번호 입력" required>
+            </div>
+
+            <button type="submit" class="auth-submit-btn">로그인</button>
+        </form>
+
+        <div class="auth-footer">
+            <span>계정이 없으신가요?</span>
+            <a href="/signup.html">회원가입</a>
+        </div>
+    </div>
+
+    <!-- login.js 연결 -->
+    <script src="{{ url_for('static', filename='js/login.js') }}"></script>
+</body>
+</html>
