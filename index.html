@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="여러 생성형 AI 모델을 통합하여 사용하는 ISF AI 플랫폼">
     <title>ISF AI Platform</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/sty.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat_page.css') }}">
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#142b53">
 </head>
 <body>
     <div class="app">
@@ -126,6 +128,17 @@
         </main>
     </div>
 
-    <script src="{{ url_for('static', filename='js/static.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/chat_page.js') }}"></script>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker.js')
+                    .then(() => console.log('ISF PWA 등록 성공'))
+                    .catch(error => console.error('PWA 등록 실패:', error));
+            });
+        }
+    </script>
+
 </body>
 </html>

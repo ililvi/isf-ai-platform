@@ -1,0 +1,583 @@
+/* ==========================================================
+   AUTH PAGES (로그인 & 회원가입 전용 스타일)
+   ========================================================== */
+:root {
+    --bg-main: #1e1f22;
+    --bg-card: #2b2d31;
+    --bg-input: #313338;
+    --text-primary: #f2f3f5;
+    --text-secondary: #949ba4;
+    --accent-color: #5865f2;
+    --border-color: #3f4147;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body.auth-page {
+    width: 100vw;
+    height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 420px;
+    padding: 40px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.auth-header {
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.auth-header .brand-icon {
+    width: 48px;
+    height: 48px;
+    background-color: var(--accent-color);
+    color: #fff;
+    font-weight: bold;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    margin: 0 auto 16px;
+}
+
+.auth-header h2 {
+    font-size: 22px;
+    margin-bottom: 6px;
+}
+
+.auth-header p {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.form-group label {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.form-group input {
+    padding: 12px;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.form-group input:focus {
+    border-color: var(--accent-color);
+}
+
+.error-msg {
+    font-size: 12px;
+    color: #f87171;
+    display: none;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.checkbox-group input {
+    margin-top: 2px;
+}
+
+.auth-submit-btn {
+    padding: 12px;
+    background-color: var(--accent-color);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.auth-submit-btn:hover {
+    opacity: 0.9;
+}
+
+.auth-footer {
+    margin-top: 24px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.auth-footer a {
+    color: var(--accent-color);
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.auth-footer a:hover {
+    text-decoration: underline;
+}
+
+
+/* ==========================================================
+   LOGIN PAGE (로그인 페이지 전용)
+   ========================================================== */
+
+/* 1. 로그인 페이지 전체 레이아웃 */
+body.login-page {
+    display: block;
+    width: 100%;
+    min-height: 100vh;
+    height: auto;
+    background: #f8fafc;
+    color: #112a4e;
+    font-family: "Pretendard", "Noto Sans KR", Arial, sans-serif;
+}
+
+.login-layout {
+    display: grid;
+    grid-template-columns: minmax(360px, 1fr) minmax(440px, 1.08fr);
+    gap: clamp(30px, 5vw, 88px);
+    max-width: 1500px;
+    min-height: 100vh;
+    margin: auto;
+    padding: clamp(24px, 4vw, 54px);
+    align-items: stretch;
+}
+
+
+/* ==========================================================
+   2. 왼쪽 서비스 소개 영역
+   ========================================================== */
+
+.showcase {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 690px;
+    overflow: hidden;
+    border-radius: 30px;
+    padding: clamp(32px, 4.2vw, 62px);
+    background: linear-gradient(
+        145deg,
+        #dceaf5 0%,
+        #a9c7df 35%,
+        #6e98bd 68%,
+        #173760 100%
+    );
+    color: white;
+}
+
+/* 배경 대각선 패턴 */
+.showcase::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        135deg,
+        transparent 0 95px,
+        rgba(255, 255, 255, 0.10) 96px 97px
+    );
+    pointer-events: none;
+}
+
+/* 서비스 미리보기 */
+.showcase-visual {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 330px;
+}
+
+.mock-window {
+    width: min(100%, 470px);
+    transform: rotate(-4deg);
+    border-radius: 24px;
+    padding: 30px;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 30px 70px rgba(12, 40, 76, 0.2);
+    color: #173760;
+}
+
+.mock-window strong {
+    display: block;
+    font-size: 18px;
+    margin-bottom: 22px;
+}
+
+/* 미리보기 내부 가상 텍스트 */
+.mock-line {
+    display: block;
+    height: 10px;
+    margin: 12px 0;
+    border-radius: 99px;
+    background: #dce8f4;
+}
+
+.mock-line.long {
+    width: 100%;
+}
+
+.mock-line.medium {
+    width: 77%;
+}
+
+.mock-line.short {
+    width: 52%;
+}
+
+.mock-prompt {
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 13px;
+    background: #eaf2fc;
+    border: 1px solid #d8e7f7;
+    font-size: 14px;
+}
+
+
+/* ==========================================================
+   3. 왼쪽 서비스 소개 문구
+   ========================================================== */
+
+.showcase-copy {
+    position: relative;
+}
+
+.eyebrow {
+    display: inline-block;
+    padding: 10px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.13);
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.showcase-copy h2 {
+    font-size: clamp(31px, 3vw, 48px);
+    letter-spacing: -1.7px;
+    line-height: 1.3;
+    margin: 26px 0 22px;
+}
+
+.showcase-copy p {
+    font-size: 17px;
+    line-height: 1.8;
+    opacity: 0.93;
+}
+
+
+/* ==========================================================
+   4. 오른쪽 로그인 영역
+   ========================================================== */
+
+.login-side {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.login-inner {
+    width: min(100%, 590px);
+}
+
+/* ISF 로고 */
+.login-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 90px;
+}
+
+.login-brand .brand-icon {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #4d88c1, #112d53);
+    color: #fff;
+    font-weight: 800;
+    font-size: 16px;
+}
+
+.login-brand strong {
+    font-size: 30px;
+    letter-spacing: -1px;
+}
+
+/* 로그인 안내 문구 */
+.login-intro {
+    text-align: center;
+}
+
+.login-intro h1 {
+    font-size: clamp(30px, 3vw, 44px);
+    line-height: 1.42;
+    letter-spacing: -1.8px;
+}
+
+.login-intro p {
+    margin: 22px 0 48px;
+    color: #667f9c;
+    font-size: 17px;
+    line-height: 1.6;
+}
+
+
+/* ==========================================================
+   5. 로그인 카드
+   ========================================================== */
+
+.login-card {
+    border: 1px solid #e1e8f1;
+    border-radius: 32px;
+    background: #fff;
+    padding: 38px;
+    box-shadow: 0 20px 55px rgba(21, 51, 88, 0.06);
+}
+
+/* Google 로그인 버튼 */
+.google-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+    height: 58px;
+    background: #fff;
+    border: 1px solid #d8e2ef;
+    border-radius: 13px;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.google-btn:hover {
+    background: #f4f8fd;
+}
+
+/* 로그인 방식 구분선 */
+.divider {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 28px 0;
+    color: #899bb0;
+    font-size: 14px;
+}
+
+.divider::before,
+.divider::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: #e2e9f1;
+}
+
+
+/* ==========================================================
+   6. 이메일 로그인 입력 및 버튼
+   ========================================================== */
+
+.login-page .auth-form {
+    gap: 12px;
+}
+
+.login-page .auth-form input {
+    width: 100%;
+    height: 55px;
+    border: 1px solid #d8e2ef;
+    border-radius: 12px;
+    background: #fff;
+    color: #112a4e;
+    padding: 0 17px;
+    font-size: 16px;
+    outline: none;
+}
+
+.login-page .auth-form input:focus {
+    border-color: #376ca8;
+    box-shadow: 0 0 0 3px #e5f0fb;
+}
+
+.login-page .auth-submit-btn {
+    height: 56px;
+    margin-top: 2px;
+    background: #112a4e;
+    border-radius: 12px;
+    font-size: 16px;
+}
+
+.login-page .auth-submit-btn:hover {
+    background: #214b7c;
+}
+
+
+/* ==========================================================
+   7. 회원가입 링크 및 안내 메시지
+   ========================================================== */
+
+.login-page .auth-footer {
+    margin-top: 26px;
+    font-size: 13px;
+    color: #8899ad;
+    display: block;
+}
+
+.login-page .auth-footer a {
+    color: #536e91;
+    text-decoration: underline;
+}
+
+.login-notice {
+    min-height: 20px;
+    margin-top: 14px;
+    color: #667f9c;
+    text-align: center;
+    font-size: 12px;
+}
+
+/* 화면에는 숨기고 스크린리더에는 제공 */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+
+/* ==========================================================
+   8. 반응형 - 태블릿
+   ========================================================== */
+
+@media (max-width: 920px) {
+
+    .login-layout {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .showcase {
+        min-height: 400px;
+    }
+
+    .showcase-visual {
+        min-height: 180px;
+    }
+
+    .showcase-copy h2 {
+        font-size: 30px;
+    }
+
+    .login-brand {
+        margin: 16px 0 32px;
+    }
+
+    .login-side {
+        padding-bottom: 40px;
+    }
+}
+
+
+/* ==========================================================
+   9. 반응형 - 모바일
+   ========================================================== */
+
+@media (max-width: 560px) {
+
+    .login-layout {
+        padding: 14px;
+    }
+
+    .showcase {
+        padding: 26px;
+        min-height: 310px;
+    }
+
+    .mock-window {
+        padding: 20px;
+    }
+
+    .showcase-visual {
+        min-height: 120px;
+    }
+
+    .showcase-copy h2 {
+        font-size: 26px;
+    }
+
+    .showcase-copy p {
+        font-size: 14px;
+    }
+
+    .login-card {
+        padding: 22px;
+        border-radius: 22px;
+    }
+
+    .login-intro p {
+        font-size: 14px;
+        margin-bottom: 26px;
+    }
+}
+
+/* 로그인 화면 축소 및 중앙 정렬 */
+@media (min-width: 1000px) {
+
+    body.login-page {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .login-page .login-layout {
+        width: 100%;
+        min-height: 0;
+        zoom: 0.85;
+        margin: 0 auto;
+    }
+}

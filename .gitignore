@@ -15,4 +15,5 @@ __pycache__/
 Thumbs.db
 
 # 압축파일
-*.zip
+*.zipcloudflared.exe
+cloudflared.exe
