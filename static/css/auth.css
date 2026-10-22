@@ -154,16 +154,3 @@ body.auth-page {
     text-decoration: underline;
 }
 
-/* 로그인 화면 크기 축소 - 데스크톱 */
-@media (min-width: 1000px) {
-
-    body.auth-page:has(.login-page) {
-        height: 100vh;
-        min-height: 0;
-        overflow: hidden;
-    }
-
-    body.auth-page .login-page {
-        zoom: 0.82;
-    }
-}

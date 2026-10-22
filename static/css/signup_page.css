@@ -1,0 +1,350 @@
+
+body.auth-page.signup-page {
+    display: block;
+    width: 100%;
+    min-height: 100vh;
+    margin: 0;
+    background: #f8fafc;
+    color: #112a4e;
+    font-family: "Pretendard", "Noto Sans KR", Arial, sans-serif;
+}
+
+.signup-page,
+.signup-page * {
+    box-sizing: border-box;
+}
+
+.signup-page .signup-layout {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 40px 20px;
+}
+
+.signup-page .signup-side {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: 590px;
+    min-width: 0;
+    margin: 0 auto;
+}
+
+.signup-page .signup-inner {
+    width: 100%;
+    padding: 0;
+}
+
+.signup-page .signup-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 34px;
+}
+
+.signup-page .signup-brand-icon {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+    background: linear-gradient(145deg, #4d88c1, #112d53);
+    color: #ffffff;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.signup-page .signup-brand strong {
+    font-size: 30px;
+    font-weight: 750;
+    letter-spacing: -1px;
+}
+
+.signup-page .signup-card {
+    width: 100%;
+    padding: 32px 38px;
+    background: #ffffff;
+    border: 1px solid #e1e8f1;
+    border-radius: 28px;
+    box-shadow: 0 20px 55px rgba(21, 51, 88, 0.06);
+}
+
+.signup-page .signup-card h2 {
+    margin: 0 0 5px;
+    color: #112a4e;
+    text-align: center;
+    font-size: 23px;
+    font-weight: 750;
+}
+
+.signup-page .signup-card-description {
+    margin: 0 0 22px;
+    color: #667f9c;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.signup-page .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.signup-page .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.signup-page .form-group label {
+    color: #536e91;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.signup-page .form-group input:not([type="checkbox"]) {
+    width: 100%;
+    height: 47px;
+    padding: 0 15px;
+    background: #ffffff;
+    color: #112a4e;
+    border: 1px solid #d8e2ef;
+    border-radius: 12px;
+    outline: none;
+    font-size: 14px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.signup-page .form-group input:focus {
+    border-color: #376ca8;
+    box-shadow: 0 0 0 3px rgba(55, 108, 168, 0.1);
+}
+
+.signup-page .form-group input::placeholder {
+    color: #91a0b2;
+}
+
+.signup-page .password-field {
+    position: relative;
+    width: 100%;
+}
+
+.signup-page .password-field input {
+    padding-right: 52px !important;
+}
+
+.signup-page .password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    transform: translateY(-50%);
+    background: transparent;
+    color: #8294ad;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+
+.signup-page .password-toggle:hover,
+.signup-page .password-toggle.is-visible {
+    color: #112a4e;
+}
+
+.signup-page .password-toggle:focus-visible {
+    outline: 2px solid #376ca8;
+    outline-offset: 2px;
+}
+
+.signup-page .password-toggle svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.signup-page .password-toggle.is-visible .eye-slash {
+    display: none;
+}
+
+.signup-page .error-msg {
+    display: none;
+    color: #c62828;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.signup-page .checkbox-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: #667f9c;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.signup-page .checkbox-group input {
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+    accent-color: #112a4e;
+    cursor: pointer;
+}
+
+.signup-page .auth-submit-btn {
+    width: 100%;
+    height: 50px;
+    padding: 0;
+    background: #112a4e;
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.signup-page .auth-submit-btn:hover {
+    background: #214b7c;
+}
+
+.signup-page .auth-submit-btn:focus-visible {
+    outline: 3px solid #a9c7df;
+    outline-offset: 3px;
+}
+
+.signup-page .auth-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 20px;
+    color: #8899ad;
+    font-size: 13px;
+}
+
+.signup-page .auth-footer a {
+    color: #536e91;
+    text-decoration: underline;
+}
+
+.signup-page .auth-footer a:hover {
+    color: #112a4e;
+}
+
+@media (max-width: 560px) {
+    .signup-page .signup-layout {
+        padding: 20px 14px;
+    }
+
+    .signup-page .signup-brand {
+        margin-bottom: 24px;
+    }
+
+    .signup-page .signup-brand strong {
+        font-size: 24px;
+    }
+
+    .signup-page .signup-card {
+        padding: 24px 20px;
+        border-radius: 22px;
+    }
+}
+
+
+.signup-page .signup-side {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+}
+
+.signup-page .signup-inner {
+    width: 100%;
+    max-width: 480px;
+}
+
+.signup-page .signup-brand {
+    gap: 12px;
+    margin-bottom: 28px;
+}
+
+.signup-page .signup-brand-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    font-size: 14px;
+}
+
+.signup-page .signup-brand strong {
+    font-size: 25px;
+}
+
+.signup-page .signup-card {
+    padding: 28px 30px;
+    border-radius: 26px;
+}
+
+.signup-page .signup-card h2 {
+    font-size: 21px;
+}
+
+.signup-page .signup-card-description {
+    margin-bottom: 18px;
+    font-size: 12px;
+}
+
+.signup-page .auth-form {
+    gap: 11px;
+}
+
+.signup-page .form-group {
+    gap: 5px;
+}
+
+.signup-page .form-group label {
+    font-size: 12px;
+}
+
+.signup-page .form-group input:not([type="checkbox"]) {
+    height: 44px;
+    font-size: 13px;
+}
+
+.signup-page .auth-submit-btn {
+    height: 46px;
+    font-size: 14px;
+}
+
+.signup-page .auth-footer {
+    margin-top: 17px;
+    font-size: 12px;
+}
+
+@media (max-width: 560px) {
+    .signup-page .signup-side,
+    .signup-page .signup-inner {
+        max-width: 100%;
+    }
+
+    .signup-page .signup-card {
+        padding: 24px 20px;
+    }
+}

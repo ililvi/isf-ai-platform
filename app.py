@@ -15,6 +15,8 @@ def create_app():
         'DATABASE_URL',
         f"postgresql://{os.getenv('DB_USER', 'isf_user')}:{os.getenv('DB_PASSWORD', '1234')}@{os.getenv('DB_HOST', '127.0.0.1')}:{os.getenv('DB_PORT', '5432')}/{os.getenv('DB_NAME', 'isf')}"
     )
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 

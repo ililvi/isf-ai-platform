@@ -1,8 +1,4 @@
-// ==========================================================
-// SIGNUP PAGE (회원가입 전용 동작 및 유효성 검사)
-// ==========================================================
 
-// 1. 비밀번호 실시간 일치 검증
 function validatePassword() {
     const pw = document.getElementById('password').value;
     const confirmPw = document.getElementById('confirmPassword').value;
@@ -17,7 +13,6 @@ function validatePassword() {
     }
 }
 
-// 2. 이메일 실시간 중복 확인 (입력창 포커스 해제 시 작동)
 async function checkEmailDuplicate() {
     const emailInput = document.getElementById('email');
     const emailError = document.getElementById('emailError');
@@ -40,9 +35,8 @@ async function checkEmailDuplicate() {
     }
 }
 
-// 3. 회원가입 제출 시 유효성 검사 및 DB 연동 요청
 async function handleSignup(event) {
-    event.preventDefault(); // 폼 기본 제출 동작 방지
+    event.preventDefault();
 
     const username = document.getElementById('username').value.trim();
     const email = document.getElementById('email').value.trim();
@@ -50,7 +44,6 @@ async function handleSignup(event) {
     const confirmPassword = document.getElementById('confirmPassword').value;
     const termsChecked = document.getElementById('terms').checked;
 
-    // 1) 빈칸 유효성 검사
     if (!username) {
         alert('이름을 입력해 주세요.');
         document.getElementById('username').focus();
@@ -75,21 +68,18 @@ async function handleSignup(event) {
         return;
     }
 
-    // 2) 비밀번호 일치 확인
     if (password !== confirmPassword) {
         alert('비밀번호가 일치하지 않습니다.');
         document.getElementById('confirmPassword').focus();
         return;
     }
 
-    // 3) 약관 동의 체크 확인
     if (!termsChecked) {
         alert('약관 동의를 체크해 주세요.');
         document.getElementById('terms').focus();
         return;
     }
 
-    // 4) 백엔드 API 서버 전송
     try {
         const response = await fetch('/api/signup', {
             method: 'POST',
@@ -114,3 +104,22 @@ async function handleSignup(event) {
         alert('서버와 통신할 수 없습니다.');
     }
 }
+
+document.querySelectorAll(".password-toggle").forEach(button => {
+    button.addEventListener("click", () => {
+        const input = document.getElementById(button.dataset.target);
+
+        if (!input) return;
+
+        const isVisible = input.type === "password";
+
+        input.type = isVisible ? "text" : "password";
+
+        button.classList.toggle("is-visible", isVisible);
+        button.setAttribute("aria-pressed", String(isVisible));
+        button.setAttribute(
+            "aria-label",
+            isVisible ? "비밀번호 숨기기" : "비밀번호 표시"
+        );
+    });
+});

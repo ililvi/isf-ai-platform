@@ -1,87 +1,258 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>내 정보 - ISF AI Platform</title>
-    <!-- profile 전용 CSS 연결 -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/profile_page.css') }}">
 </head>
 <body>
     <div class="profile-layout">
-        <!-- 상단 헤더 & 뒤로가기 -->
         <header class="profile-header">
             <a href="/" class="back-button">← 메인으로 돌아가기</a>
-            <h1>내 정보 및 API 설정</h1>
+
+            <div class="profile-heading">
+                <div class="profile-logo">ISF</div>
+                <div>
+                    <p class="eyebrow">ISF AI · ACCOUNT</p>
+                    <h1>내 정보 및 설정</h1>
+                    <p class="header-description">
+                        계정과 로그인 방식, AI 사용 환경을 관리하세요.
+                    </p>
+                </div>
+            </div>
         </header>
 
         <main class="profile-content">
-            <!-- 1. 기본 프로필 정보 카드 -->
             <section class="card">
-                <h2 class="card-title">계정 정보</h2>
+                <div class="section-heading">
+                    <div>
+                        <h2>계정 정보</h2>
+                        <p>현재 로그인한 계정의 기본 정보입니다.</p>
+                    </div>
+                    <span class="section-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20"
+                             fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="8" r="4"/>
+                            <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+                        </svg>
+                    </span>
+                </div>
+
                 <div class="user-info-grid">
                     <div class="info-group">
-                        <label>이메일 계정</label>
-                        <p id="userEmail">로딩 중...</p>
+                        <span class="info-label">이메일 계정</span>
+                        <strong id="userEmail">불러오는 중...</strong>
                     </div>
                     <div class="info-group">
-                        <label>가입일</label>
-                        <p id="createdAt">로딩 중...</p>
+                        <span class="info-label">가입일</span>
+                        <strong id="createdAt">불러오는 중...</strong>
                     </div>
                 </div>
             </section>
 
-            <!-- 2. 개인 API 키 관리 카드 (Google Gemini 전용) -->
             <section class="card">
-                <h2 class="card-title">개인 API 키 관리</h2>
-                <p class="card-desc">발급받으신 Google Gemini API 키를 입력하면 본인의 토큰을 직접 활용할 수 있습니다.</p>
-                
+                <div class="section-heading">
+                    <div>
+                        <h2>로그인 및 보안</h2>
+                        <p>계정의 로그인 방법과 보안 설정을 확인하세요.</p>
+                    </div>
+                    <span class="section-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20"
+                             fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                    </span>
+                </div>
+
+                <div class="security-row">
+                    <div>
+                        <h3>Google 로그인</h3>
+                        <p>Google 계정을 이용한 로그인</p>
+                    </div>
+                    <div class="security-actions">
+                        <span id="googleLoginStatus" class="status-pill neutral">
+                            확인 중
+                        </span>
+                        <a id="googleLinkButton"
+                           href="/auth/google/link"
+                           class="btn-secondary link-button"
+                           hidden>
+                            Google 연결
+                        </a>
+                    </div>
+                </div>
+
+                <div class="security-row email-row">
+                    <div>
+                        <h3>이메일 로그인</h3>
+                        <p>비밀번호를 설정하면 이메일로도 로그인할 수 있습니다.</p>
+                    </div>
+                    <span id="emailLoginStatus" class="status-pill neutral">
+                        확인 필요
+                    </span>
+                </div>
+
+                <div class="password-setup">
+                    <h3>이메일 로그인 비밀번호 설정</h3>
+                    <p class="field-help">
+                        Google 가입자는 비밀번호를 새로 설정할 수 있습니다.
+                        이메일 가입자는 현재 비밀번호를 입력해 변경할 수 있습니다.
+                    </p>
+
+                    <form id="passwordSetupForm">
+                        <div class="form-group" id="currentPasswordGroup" hidden>
+                            <label for="currentPassword">현재 비밀번호</label>
+                            <div class="password-wrapper">
+                                <input id="currentPassword"
+                                       type="password"
+                                       autocomplete="current-password"
+                                       placeholder="현재 비밀번호 입력">
+                                <button type="button"
+                                        class="password-toggle"
+                                        data-target="currentPassword"
+                                        aria-label="비밀번호 표시">
+                                    보기
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="newPassword">새 비밀번호</label>
+                            <div class="password-wrapper">
+                                <input id="newPassword"
+                                       type="password"
+                                       autocomplete="new-password"
+                                       placeholder="8자 이상 입력"
+                                       minlength="8"
+                                       disabled>
+                                <button type="button"
+                                        class="password-toggle"
+                                        data-target="newPassword"
+                                        aria-label="비밀번호 표시"
+                                        disabled>
+                                    보기
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="confirmNewPassword">비밀번호 확인</label>
+                            <div class="password-wrapper">
+                                <input id="confirmNewPassword"
+                                       type="password"
+                                       autocomplete="new-password"
+                                       placeholder="비밀번호 다시 입력"
+                                       disabled>
+                                <button type="button"
+                                        class="password-toggle"
+                                        data-target="confirmNewPassword"
+                                        aria-label="비밀번호 표시"
+                                        disabled>
+                                    보기
+                                </button>
+                            </div>
+                        </div>
+
+                        <button id="passwordSubmitBtn"
+                                type="submit"
+                                class="btn-primary"
+                                disabled>
+                            이메일 로그인 설정
+                        </button>
+                        <p id="passwordFeedback"
+                           class="field-help"
+                           role="status"
+                           aria-live="polite"></p>
+                    </form>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="section-heading">
+                    <div>
+                        <h2>개인 API 키 관리</h2>
+                        <p>Google Gemini API 키를 등록하여 본인의 키로 모델을 사용할 수 있습니다.</p>
+                    </div>
+                    <span class="section-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20"
+                             fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="8" cy="15" r="4"/>
+                            <path d="m10.85 12.15 8.65-8.65 2 2-2 2 1.5 1.5-2.5 2.5-1.5-1.5-2 2"/>
+                        </svg>
+                    </span>
+                </div>
+
                 <form id="apiKeyForm">
                     <div class="form-group">
-                        <label for="apiKeyInput">Gemini API Key 입력</label>
+                        <label for="apiKeyInput">Gemini API Key</label>
                         <div class="key-input-wrapper">
-                            <input type="password" id="apiKeyInput" class="input-text" placeholder="AIzaSy..." required>
-                            <button type="button" id="toggleKeyBtn" class="btn-secondary" onclick="toggleKeyVisibility()">보기</button>
+                            <input type="password"
+                                   id="apiKeyInput"
+                                   class="input-text"
+                                   placeholder="API 키를 입력하세요"
+                                   autocomplete="off"
+                                   required>
+                            <button type="button"
+                                    id="toggleKeyBtn"
+                                    class="btn-secondary"
+                                    onclick="toggleKeyVisibility()">
+                                보기
+                            </button>
                         </div>
                     </div>
 
-                    <button type="submit" class="btn-primary">API 키 저장 및 연결</button>
+                    <button type="submit" class="btn-primary">
+                        API 키 저장 및 연결
+                    </button>
 
-                    <!-- API 키 연결 상태 및 지원 모델 표시 영역 -->
-                    <div id="apiKeyStatusCard" style="display: none; margin-top: 16px; padding: 12px; background: #1a271d; border: 1px solid #2e7d32; border-radius: 8px;">
-                        <div style="display: flex; align-items: center; gap: 8px; font-weight: bold; color: #4caf50;">
-                            <span>🟢 API 키 연결 완료</span>
-                            <span id="providerBadge" style="font-size: 11px; background: #2e7d32; color: #fff; padding: 2px 6px; border-radius: 4px;">Google Gemini</span>
+                    <div id="apiKeyStatusCard" class="api-status-card" hidden>
+                        <div class="connected-heading">
+                            <span class="status-dot"></span>
+                            <strong>API 키 연결 완료</strong>
+                            <span id="providerBadge" class="status-pill success">
+                                Google Gemini
+                            </span>
                         </div>
-                        <div style="margin-top: 8px; font-size: 13px; color: #ccc;">
-                            <span>사용 가능 모델: </span>
-                            <strong id="availableModels" style="color: #fff;">-</strong>
-                        </div>
+                        <p>
+                            사용 가능 모델:
+                            <strong id="availableModels">-</strong>
+                        </p>
                     </div>
                 </form>
             </section>
 
-            <!-- 3. 토큰 및 API 사용 현황 카드 -->
             <section class="card">
-                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-                    <h2 class="card-title" style="margin: 0;">API 사용 현황</h2>
-                    <button type="button" onclick="fetchTokenUsage()" class="btn-secondary" style="font-size: 12px; padding: 4px 8px;">새로고침</button>
+                <div class="section-heading usage-heading">
+                    <div>
+                        <h2>API 사용 현황</h2>
+                        <p>현재 계정에서 집계된 API 사용량입니다.</p>
+                    </div>
+                    <button type="button"
+                            onclick="fetchTokenUsage()"
+                            class="btn-secondary refresh-button">
+                        ↻ 새로고침
+                    </button>
                 </div>
-                
-                <div class="usage-stats-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px;">
-                    <!-- 1. 누적 사용 토큰 -->
-                    <div class="stat-box" style="background: #1e1e24; padding: 16px; border-radius: 8px; border: 1px solid #333;">
-                        <span style="color: #aaa; font-size: 13px;">누적 사용 토큰</span>
-                        <div style="font-size: 24px; font-weight: bold; color: #4caf50; margin-top: 8px;">
-                            <span id="usedTokens">0</span> <span style="font-size: 14px; color: #888;">Tokens</span>
+
+                <div class="usage-stats-container">
+                    <div class="stat-box">
+                        <span>누적 사용 토큰</span>
+                        <div>
+                            <strong id="usedTokens">-</strong>
+                            <small>Tokens</small>
                         </div>
                     </div>
-
-                    <!-- 2. 총 API 요청 횟수 -->
-                    <div class="stat-box" style="background: #1e1e24; padding: 16px; border-radius: 8px; border: 1px solid #333;">
-                        <span style="color: #aaa; font-size: 13px;">총 요청 횟수</span>
-                        <div style="font-size: 24px; font-weight: bold; color: #2196f3; margin-top: 8px;">
-                            <span id="requestCount">0</span> <span style="font-size: 14px; color: #888;">회</span>
+                    <div class="stat-box">
+                        <span>총 요청 횟수</span>
+                        <div>
+                            <strong id="requestCount">-</strong>
+                            <small>회</small>
                         </div>
                     </div>
                 </div>

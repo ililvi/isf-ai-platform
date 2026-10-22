@@ -1,7 +1,3 @@
-// ==========================================================
-// MAIN CHAT & WORKSPACE UI (통합 프론트엔드 스크립트)
-// ==========================================================
-
 // DOM Elements
 const chatForm = document.getElementById("chatForm");
 const messageInput = document.getElementById("messageInput");
@@ -21,9 +17,6 @@ let selectedFile = null;
 let isSending = false;
 let currentThreadId = null;
 
-// ==========================================================
-// 1. 페이지 초기화 및 이벤트 리스너 등록
-// ==========================================================
 document.addEventListener('DOMContentLoaded', () => {
     // 사용자 인증 상태 및 대화 내역 조회
     checkAuthStatus();
@@ -104,9 +97,6 @@ document.addEventListener('DOMContentLoaded', () => {
     updateSendButton();
 });
 
-// ==========================================================
-// 2. 인증 상태 & 프로필 관리
-// ==========================================================
 async function checkAuthStatus() {
     try {
         const response = await fetch('/api/me');
@@ -154,9 +144,6 @@ async function handleLogout(event) {
     }
 }
 
-// ==========================================================
-// 3. 최근 대화 스레드 (사이드바) 관리 & 휴지통 삭제
-// ==========================================================
 async function loadChatHistory() {
     if (!historyList) return;
 
@@ -286,9 +273,6 @@ function setActiveHistoryItem() {
     });
 }
 
-// ==========================================================
-// 4. 메시지 전송 및 화면 렌더링
-// ==========================================================
 async function handleSendMessage(event) {
     if (event) event.preventDefault();
 
@@ -472,9 +456,6 @@ function removeThinkingIndicator(indicator) {
     }
 }
 
-// ==========================================================
-// 5. UI 헬퍼 및 웰컴 스크린
-// ==========================================================
 function removeWelcomeScreen() {
     const welcome = document.getElementById('welcome');
     if (welcome) welcome.remove();

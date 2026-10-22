@@ -1,260 +1,452 @@
-/* ==========================================================
-   PROFILE PAGE (내 정보 & API 키 관리 전용 스타일)
-   ========================================================== */
+
 :root {
-    --bg-main: #1e1f22;
-    --bg-card: #2b2d31;
-    --bg-input: #313338;
-    --text-primary: #f2f3f5;
-    --text-secondary: #949ba4;
-    --accent-color: #5865f2;
-    --border-color: #3f4147;
-    --success-color: #23a55a;
-    --warning-color: #f0b232;
+    --navy: #112a4e;
+    --navy-hover: #214b7c;
+    --muted: #7187a2;
+    --border: #e1e9f3;
+    --background: #f8fafc;
 }
 
 * {
     box-sizing: border-box;
-    margin: 0;
-    padding: 0;
 }
 
 body {
-    width: 100vw;
+    margin: 0;
     min-height: 100vh;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background-color: var(--bg-main);
-    color: var(--text-primary);
-    display: flex;
-    justify-content: center;
-    padding: 40px 20px;
+    background: var(--background);
+    color: var(--navy);
+    font-family: "Pretendard", "Noto Sans KR", Arial, sans-serif;
+}
+
+button,
+input {
+    font: inherit;
+}
+
+[hidden] {
+    display: none !important;
 }
 
 .profile-layout {
-    width: 100%;
-    max-width: 768px;
+    max-width: 850px;
+    margin: 0 auto;
+    padding: 48px 24px 90px;
 }
 
-/* 상단 헤더 */
 .profile-header {
-    margin-bottom: 28px;
+    margin-bottom: 30px;
 }
 
 .back-button {
     display: inline-block;
-    color: var(--accent-color);
+    margin-bottom: 32px;
+    color: #59789e;
+    font-size: 13px;
+    font-weight: 600;
     text-decoration: none;
-    font-size: 14px;
-    font-weight: 500;
-    margin-bottom: 12px;
 }
 
 .back-button:hover {
-    text-decoration: underline;
+    color: var(--navy);
 }
 
-.profile-header h1 {
-    font-size: 26px;
+.profile-heading {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.profile-logo {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #4d88c1, #112d53);
+    color: #fff;
+    font-weight: 800;
+}
+
+.eyebrow {
+    margin: 0 0 5px;
+    color: #6d8bb0;
+    font-size: 11px;
     font-weight: 700;
+    letter-spacing: 1px;
 }
 
-/* 공통 카드 스타일 */
+h1 {
+    margin: 0;
+    font-size: 27px;
+    letter-spacing: -0.8px;
+}
+
+.header-description {
+    margin: 7px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
 .profile-content {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 18px;
 }
 
 .card {
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 24px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    padding: 29px 32px;
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: 0 12px 35px rgba(25, 56, 94, 0.045);
 }
 
-.card-title {
-    font-size: 18px;
-    font-weight: 600;
-    margin-bottom: 8px;
-}
-
-.card-desc {
-    font-size: 13px;
-    color: var(--text-secondary);
-    margin-bottom: 18px;
-}
-
-.card-header-flex {
+.section-heading {
     display: flex;
+    align-items: flex-start;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 16px;
+    gap: 16px;
+    margin-bottom: 24px;
 }
 
-/* 계정 정보 Grid */
+.section-heading h2 {
+    margin: 0 0 7px;
+    font-size: 19px;
+    letter-spacing: -0.4px;
+}
+
+.section-heading p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.section-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #eef4fb;
+    color: #557ba8;
+    font-size: 20px;
+}
+
 .user-info-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 16px;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
 }
 
-.info-item {
+.info-group {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
+    padding: 18px;
+    border: 1px solid #e9eef5;
+    border-radius: 13px;
+    background: #f9fbfe;
+    min-width: 0;
 }
 
 .info-label {
+    color: var(--muted);
     font-size: 12px;
-    color: var(--text-secondary);
 }
 
-.info-value {
+.info-group strong {
+    overflow-wrap: anywhere;
     font-size: 15px;
-    color: var(--text-primary);
+    font-weight: 650;
 }
 
-/* 폼 요소 */
-.form-group {
+.security-row {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 16px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 17px 0;
+    border-top: 1px solid #edf1f6;
+}
+
+.security-row h3,
+.password-setup h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+}
+
+.security-row p,
+.field-help {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.security-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.status-pill {
+    display: inline-block;
+    flex-shrink: 0;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.status-pill.neutral {
+    background: #eef2f7;
+    color: #687b91;
+}
+
+.status-pill.success {
+    background: #e9f7ef;
+    color: #278454;
+}
+
+.password-setup {
+    margin-top: 6px;
+    padding: 21px;
+    border: 1px solid #e8eef5;
+    border-radius: 15px;
+    background: #f8fafc;
+}
+
+.field-help {
+    margin-bottom: 19px;
+}
+
+.form-group {
+    margin-bottom: 15px;
 }
 
 .form-group label {
-    font-size: 13px;
-    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 8px;
+    color: #536e91;
+    font-size: 12px;
+    font-weight: 650;
 }
 
-.input-select, .input-text {
+.input-text,
+.password-wrapper input {
     width: 100%;
-    padding: 12px;
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    color: var(--text-primary);
-    font-size: 14px;
+    height: 47px;
+    padding: 0 14px;
+    border: 1px solid #d8e2ef;
+    border-radius: 11px;
+    background: #fff;
+    color: var(--navy);
+    font-size: 13px;
     outline: none;
 }
 
-.input-select:focus, .input-text:focus {
-    border-color: var(--accent-color);
+.input-text:focus,
+.password-wrapper input:focus {
+    border-color: #376ca8;
+    box-shadow: 0 0 0 3px #e5f0fb;
+}
+
+input:disabled {
+    background: #f1f4f8;
+    cursor: not-allowed;
+}
+
+.password-wrapper {
+    position: relative;
+}
+
+.password-wrapper input {
+    padding-right: 65px;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #6f87a4;
+    cursor: pointer;
+    font-size: 12px;
 }
 
 .key-input-wrapper {
     display: flex;
-    gap: 8px;
+    gap: 9px;
 }
 
-/* 버튼 스타일 */
 .btn-primary {
     width: 100%;
-    padding: 12px;
-    background-color: var(--accent-color);
+    min-height: 47px;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--navy);
     color: #fff;
-    border: none;
-    border-radius: 6px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
-    transition: opacity 0.2s;
 }
 
-.btn-primary:hover {
-    opacity: 0.9;
+.btn-primary:not(:disabled):hover {
+    background: var(--navy-hover);
+}
+
+.btn-primary:disabled {
+    background: #c8d3df;
+    cursor: not-allowed;
 }
 
 .btn-secondary {
     padding: 0 16px;
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    color: var(--text-primary);
+    min-height: 47px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 650;
     cursor: pointer;
-    font-size: 13px;
     white-space: nowrap;
 }
 
 .btn-secondary:hover {
-    background-color: var(--border-color);
+    background: #f2f6fb;
 }
 
-.btn-refresh {
-    background: none;
-    border: none;
-    color: var(--accent-color);
+.link-button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.api-status-card {
+    margin-top: 17px;
+    padding: 16px;
+    border: 1px solid #cfe9db;
+    border-radius: 12px;
+    background: #f4fbf7;
+}
+
+.connected-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    color: #24794c;
     font-size: 13px;
-    cursor: pointer;
 }
 
-/* 토큰 통계 통계 박스 */
-.usage-stats-grid {
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2aab68;
+}
+
+.api-status-card p {
+    margin: 12px 0 0;
+    color: #587267;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.api-status-card p strong {
+    color: var(--navy);
+    overflow-wrap: anywhere;
+}
+
+.usage-heading {
+    align-items: center;
+}
+
+.refresh-button {
+    min-height: 35px;
+}
+
+.usage-stats-container {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    margin-bottom: 20px;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
 }
 
 .stat-box {
-    background-color: var(--bg-input);
-    padding: 16px;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    padding: 20px;
+    border: 1px solid #e8eef6;
+    border-radius: 14px;
+    background: #f7fafe;
 }
 
-.stat-label {
+.stat-box > span {
+    color: var(--muted);
     font-size: 12px;
-    color: var(--text-secondary);
 }
 
-.stat-value {
-    font-size: 18px;
-    font-weight: 700;
-}
-
-.highlight-used {
-    color: var(--warning-color);
-}
-
-.highlight-remaining {
-    color: var(--success-color);
-}
-
-/* 프로그레스 바 */
-.progress-section {
+.stat-box div {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: baseline;
+    gap: 7px;
+    margin-top: 13px;
 }
 
-.progress-labels {
-    display: flex;
-    justify-content: space-between;
+.stat-box strong {
+    font-size: 26px;
+    letter-spacing: -0.7px;
+}
+
+.stat-box small {
+    color: var(--muted);
     font-size: 12px;
-    color: var(--text-secondary);
 }
 
-.progress-bar-bg {
-    width: 100%;
-    height: 10px;
-    background-color: var(--bg-input);
-    border-radius: 5px;
-    overflow: hidden;
-}
-
-.progress-bar-fill {
-    height: 100%;
-    background-color: var(--accent-color);
-    border-radius: 5px;
-    transition: width 0.3s ease;
+#passwordFeedback {
+    margin-top: 12px;
+    margin-bottom: 0;
 }
 
 @media (max-width: 600px) {
-    .usage-stats-grid {
+    .profile-layout {
+        padding: 26px 14px 50px;
+    }
+
+    .card {
+        padding: 22px 18px;
+        border-radius: 19px;
+    }
+
+    h1 {
+        font-size: 23px;
+    }
+
+    .profile-heading {
+        gap: 12px;
+    }
+
+    .profile-logo {
+        width: 48px;
+        height: 48px;
+    }
+
+    .user-info-grid,
+    .usage-stats-container {
         grid-template-columns: 1fr;
+    }
+
+    .password-setup {
+        padding: 15px;
+    }
+
+    .section-heading h2 {
+        font-size: 17px;
     }
 }
