@@ -1,17 +1,89 @@
-from flask import Flask, render_template
+
+import os
+from dotenv import load_dotenv
+from flask import Flask, request, session, jsonify, send_from_directory
+from sqlalchemy import text
+from extensions import db, migrate
+
+load_dotenv()
+
+def create_app():
+    app = Flask(__name__, template_folder='.', static_folder='static')
+
+    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'development_only_change_me')
+    app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
+        'DATABASE_URL',
+        f"postgresql://{os.getenv('DB_USER', 'isf_user')}:{os.getenv('DB_PASSWORD', '1234')}@{os.getenv('DB_HOST', '127.0.0.1')}:{os.getenv('DB_PORT', '5432')}/{os.getenv('DB_NAME', 'isf')}"
+    )
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+
+    from models import User, ChatThread, ChatMessage
+    from routes import page_routes, account_routes, chat_routes, profile_routes
+    from routes import google_login
+
+    # 기존 페이지 및 API 라우트 등록
+    for module in (page_routes, account_routes, chat_routes, profile_routes):
+        app.register_blueprint(module.bp)
+
+    # Google 로그인 등록 (한 번만 실행)
+    google_login.init_google_oauth(app)
+    app.register_blueprint(google_login.bp)
+
+    @app.before_request
+    def protect_private_apis():
+        path = request.path
+        protected = (
+            path == '/api/chat/send'
+            or path == '/api/chats'
+            or path.startswith('/api/chats/')
+            or path.startswith('/api/user/')
+        )
+
+        if protected and not session.get('user_id'):
+            return jsonify({'message': '로그인이 필요합니다.'}), 401
+
+    @app.errorhandler(413)
+    def too_large(error):
+        return jsonify({
+            'error': '업로드 파일 용량이 제한(16MB)을 초과했습니다.'
+        }), 413
+
+    @app.get('/api/db-check')
+    def db_check():
+        try:
+            db.session.execute(text('SELECT 1'))
+            return jsonify({
+                'connected': True,
+                'message': 'PostgreSQL 연결 성공'
+            })
+        except Exception:
+            db.session.rollback()
+            return jsonify({
+                'connected': False,
+                'message': 'PostgreSQL 연결 실패'
+            }), 500
+
+        # PWA Service Worker
+    @app.get('/service-worker.js')
+    def service_worker():
+        response = send_from_directory(
+            app.static_folder,
+            'service-worker.js'
+        )
+        response.headers['Cache-Control'] = 'no-cache'
+        response.headers['Service-Worker-Allowed'] = '/'
+        return response
+
+    return app
 
 
-app = Flask(
-    __name__,
-    template_folder=".",
-    static_folder="static"
-)
+app = create_app()
 
-
-@app.route("/")
-def index():
-    return render_template("index.html")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     app.run(debug=True)

@@ -1,0 +1,152 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>회원가입 - ISF AI Platform</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/account_pages.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/signup_page.css') }}">
+</head>
+
+<body class="auth-page signup-page">
+    <main class="signup-layout">
+
+        <!-- 오른쪽 회원가입 영역 -->
+        <section class="signup-side">
+            <div class="signup-inner">
+
+                <div class="signup-brand">
+                    <span class="signup-brand-icon">ISF</span>
+                    <strong>ISF AI</strong>
+                </div>
+
+                <div class="signup-card">
+                    <h2>회원가입</h2>
+                    <p class="signup-card-description">
+                        ISF AI 통합 플랫폼 계정을 생성합니다.
+                    </p>
+
+                    <form
+                        id="signupForm"
+                        class="auth-form"
+                        onsubmit="handleSignup(event)"
+                        novalidate
+                    >
+
+                        <!-- 사용자명 -->
+                        <div class="form-group">
+                            <label for="username">이름 (사용자명)</label>
+                            <input
+                                type="text"
+                                id="username"
+                                placeholder="홍길동"
+                                autocomplete="name"
+                                required
+                            >
+                        </div>
+
+                        <!-- 이메일 -->
+                        <div class="form-group">
+                            <label for="email">이메일 계정</label>
+                            <input
+                                type="email"
+                                id="email"
+                                placeholder="example@email.com"
+                                autocomplete="email"
+                                required
+                                onblur="checkEmailDuplicate()"
+                            >
+                            <span id="emailError" class="error-msg">
+                                이미 등록된 이메일입니다.
+                            </span>
+                        </div>
+
+                        <!-- 비밀번호 -->
+                        <div class="form-group">
+                            <label for="password">비밀번호</label>
+
+                            <div class="password-field">
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    placeholder="8자 이상 입력"
+                                    autocomplete="new-password"
+                                    minlength="8"
+                                    required
+                                >
+
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    data-target="password"
+                                    aria-label="비밀번호 보기"
+                                    aria-pressed="false"
+                                >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                        <path class="eye-slash" d="M3 3l18 18"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 비밀번호 재확인 -->
+                        <div class="form-group">
+                            <label for="confirmPassword">비밀번호 재확인</label>
+
+                            <div class="password-field">
+                                <input
+                                    type="password"
+                                    id="confirmPassword"
+                                    name="confirmPassword"
+                                    placeholder="비밀번호 다시 입력"
+                                    autocomplete="new-password"
+                                    required
+                                >
+
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    data-target="confirmPassword"
+                                    aria-label="비밀번호 보기"
+                                    aria-pressed="false"
+                                >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                        <path class="eye-slash" d="M3 3l18 18"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 약관 동의 -->
+                        <div class="checkbox-group">
+                            <input type="checkbox" id="terms">
+                            <label for="terms">
+                                [필수] 서비스 이용 및 데이터 수집·이용 약관에 동의합니다.
+                            </label>
+                        </div>
+
+                        <!-- 가입 버튼 -->
+                        <button type="submit" class="auth-submit-btn">
+                            가입하기
+                        </button>
+                    </form>
+
+                    <div class="auth-footer">
+                        <span>이미 계정이 있으신가요?</span>
+                        <a href="/login.html">로그인</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/signup_page.js') }}"></script>
+</body>
+</html>
