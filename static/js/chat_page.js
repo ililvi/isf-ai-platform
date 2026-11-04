@@ -11,14 +11,25 @@ const fileInput = document.getElementById('fileInput');
 const filePreviewContainer = document.getElementById('filePreviewContainer');
 const fileNameDisplay = document.getElementById('fileNameDisplay');
 const removeFileBtn = document.getElementById('removeFileBtn');
+const syncStatus = document.getElementById('syncStatus');
 
 let selectedFile = null;
+const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 let isSending = false;
 let currentThreadId = null;
+let currentMessages = [];
+let currentServerVersion = 0;
+let currentRevision = 0;
+let currentUserKey = 'anonymous';
+let syncTimer = null;
+let cacheDbPromise = null;
+let syncInFlight = null;
+let speechAvailable = false;
 
-document.addEventListener('DOMContentLoaded', () => {
-    checkAuthStatus();
-    loadChatHistory();
+document.addEventListener('DOMContentLoaded', async () => {
+    await checkAuthStatus();
+    await loadChatHistory();
+    await restoreActiveConversation();
     setupProfileMenu();
 
     if (newChatButton) {
@@ -58,6 +69,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!file) return;
 
+            if (file.size > MAX_ATTACHMENT_SIZE) {
+                clearSelectedFile();
+                setSyncStatus('첨부파일은 10MB 이하만 올릴 수 있습니다.');
+                return;
+            }
+
             selectedFile = file;
 
             if (fileNameDisplay) {
@@ -79,6 +96,12 @@ document.addEventListener('DOMContentLoaded', () => {
     connectExampleButtons();
     updateSelectedModelText();
     updateSendButton();
+
+    window.addEventListener('online', () => flushConversation());
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushConversation();
+    });
+    window.addEventListener('pagehide', persistAndBeacon);
 });
 
 function setupProfileMenu() {
@@ -156,6 +179,16 @@ async function checkAuthStatus() {
         if (data.isLoggedIn) {
             const username = data.username || '사용자';
             const email = data.email || '';
+            currentUserKey = String(data.id || email || 'logged-in-user');
+            try {
+                const toolResponse = await fetch('/api/tools/status', { credentials: 'same-origin' });
+                if (toolResponse.ok) {
+                    const toolStatus = await toolResponse.json();
+                    speechAvailable = Boolean(toolStatus.speech_stt_tts);
+                }
+            } catch (error) {
+                console.warn('도구 상태 조회 실패:', error);
+            }
 
             if (usernameElement) {
                 usernameElement.textContent = `${username} 님`;
@@ -249,6 +282,7 @@ async function handleLogout(event) {
     }
 
     try {
+        await flushConversation();
         const response = await fetch('/api/logout', {
             method: 'POST',
             credentials: 'same-origin'
@@ -337,8 +371,14 @@ async function deleteChatThread(threadId) {
         const data = await response.json();
 
         if (response.ok) {
+            await deleteCachedConversation(threadId);
             if (currentThreadId === threadId) {
-                startNewChat();
+                currentThreadId = null;
+                currentMessages = [];
+                currentServerVersion = 0;
+                currentRevision = 0;
+                setActiveConversationKey();
+                createWelcomeScreen();
             }
 
             await loadChatHistory();
@@ -355,6 +395,7 @@ async function loadChatThread(threadId) {
     if (isSending || !messages) return;
 
     try {
+        await flushConversation();
         const response = await fetch(`/api/chats/${threadId}`);
         const data = await response.json();
 
@@ -364,14 +405,29 @@ async function loadChatThread(threadId) {
         }
 
         currentThreadId = threadId;
+        currentServerVersion = data.version || 0;
+        currentMessages = Array.isArray(data.messages) ? data.messages : [];
+        currentRevision = 0;
+
+        const cached = await readCachedConversation(threadId);
+        if (cached?.dirty && cached.messages?.length >= currentMessages.length) {
+            currentMessages = cached.messages;
+            currentServerVersion = cached.serverVersion ?? currentServerVersion;
+            currentRevision = cached.revision || 0;
+        } else {
+            await persistCurrentConversation(false);
+        }
+        setActiveConversationKey();
         messages.innerHTML = '';
 
-        if (data.messages && data.messages.length > 0) {
-            data.messages.forEach((msg) => {
+        if (currentMessages.length > 0) {
+            currentMessages.forEach((msg) => {
                 addMessage(
                     msg.role,
                     msg.content,
-                    msg.role === 'assistant' ? msg.provider : ''
+                    msg.role === 'assistant' ? msg.provider : '',
+                    msg.assets || [],
+                    msg.attachment || (msg.attachment_name ? { name: msg.attachment_name } : null)
                 );
             });
         } else {
@@ -379,6 +435,7 @@ async function loadChatThread(threadId) {
         }
 
         setActiveHistoryItem();
+        if (cached?.dirty) scheduleConversationSync(1000);
 
         if (messageInput) {
             messageInput.focus();
@@ -388,10 +445,15 @@ async function loadChatThread(threadId) {
     }
 }
 
-function startNewChat() {
+async function startNewChat() {
     if (isSending) return;
 
+    await flushConversation();
     currentThreadId = null;
+    currentMessages = [];
+    currentServerVersion = 0;
+    currentRevision = 0;
+    setActiveConversationKey();
     createWelcomeScreen();
     clearSelectedFile();
 
@@ -436,6 +498,7 @@ async function handleSendMessage(event) {
     updateSendButton();
 
     let thinkingIndicator = null;
+    let userMessageElement = null;
 
     try {
         let fileData = null;
@@ -456,7 +519,31 @@ async function handleSendMessage(event) {
             ? `[첨부파일: ${attachment.name}]\n${text}`
             : text;
 
-        addMessage('user', displayMessage);
+        const priorHistory = currentMessages.slice();
+        let localAttachmentUrl = null;
+        if (attachment) localAttachmentUrl = URL.createObjectURL(attachment);
+        currentMessages.push({
+            id: createMessageId(),
+            role: 'user',
+            content: displayMessage,
+            ...(attachment ? { attachment_name: attachment.name } : {}),
+            provider,
+            created_at: new Date().toISOString(),
+        });
+        userMessageElement = addMessage(
+            'user',
+            displayMessage,
+            '',
+            [],
+            attachment ? {
+                name: attachment.name,
+                mime_type: attachment.type,
+                size: attachment.size,
+                local_url: localAttachmentUrl,
+            } : null
+        );
+        currentRevision += 1;
+        await persistCurrentConversation(true);
 
         messageInput.value = '';
         messageInput.style.height = '34px';
@@ -473,13 +560,27 @@ async function handleSendMessage(event) {
                 thread_id: currentThreadId,
                 message: text,
                 model: provider,
-                file: fileToSend
+                file: fileToSend,
+                history: [...priorHistory, currentMessages[currentMessages.length - 1]].slice(-21),
             })
         });
 
         const data = await response.json();
 
         if (!response.ok) {
+            const failedUserMessage = currentMessages[currentMessages.length - 1];
+            if (data.attachment && failedUserMessage?.role === 'user') {
+                failedUserMessage.attachment = data.attachment;
+                replaceMessageAttachment(userMessageElement, data.attachment);
+            }
+            if (data.thread_id && currentThreadId === null) {
+                currentThreadId = Number(data.thread_id);
+                currentServerVersion = data.document_version || 0;
+                await deleteCachedConversation(null);
+                setActiveConversationKey();
+                setActiveHistoryItem();
+                await persistCurrentConversation(true);
+            }
             throw new Error(
                 data.message ||
                 data.error ||
@@ -487,20 +588,59 @@ async function handleSendMessage(event) {
             );
         }
 
+        const previousThreadId = currentThreadId;
         currentThreadId = data.thread_id;
+        if (previousThreadId === null) {
+            await deleteCachedConversation(null);
+            currentRevision = 0;
+        }
+        currentServerVersion = data.document_version || currentServerVersion;
 
         removeThinkingIndicator(thinkingIndicator);
         thinkingIndicator = null;
 
         addMessage(
             'assistant',
-            data.reply,
-            data.provider || provider
+            stripGeneratedAssetLinks(data.reply, data.assets || []),
+            data.provider || provider,
+            data.assets || []
         );
+
+        const generatedAssets = Array.isArray(data.assets) ? data.assets : [];
+        currentMessages.push({
+            id: createMessageId(),
+            role: 'assistant',
+            content: generatedAssets.length
+                ? generatedAssets.map((asset) => asset.title).join(' · ')
+                : data.reply,
+            ...(generatedAssets.length ? { assets: generatedAssets } : {}),
+            provider: data.provider || provider,
+            model: data.model || '',
+            created_at: new Date().toISOString(),
+        });
+        const sentUserMessage = currentMessages[currentMessages.length - 2];
+        if (data.attachment_name) sentUserMessage.attachment_name = data.attachment_name;
+        if (data.attachment_text) sentUserMessage.attachment_text = data.attachment_text;
+        if (data.attachment) {
+            sentUserMessage.attachment = data.attachment;
+            replaceMessageAttachment(userMessageElement, data.attachment);
+        }
+        currentRevision += 1;
+        await persistCurrentConversation(true);
+        scheduleConversationSync();
 
         await loadChatHistory();
     } catch (error) {
         console.error('채팅 전송 오류:', error);
+
+        // A failed provider call must not discard the user's buffered turn.
+        // For an existing chat, or a new chat whose server ID was returned on
+        // failure, persist the full JSONB snapshot immediately.
+        if (currentThreadId !== null && currentMessages.length) {
+            await persistCurrentConversation(true);
+            await flushConversation();
+            await loadChatHistory();
+        }
 
         removeThinkingIndicator(thinkingIndicator);
 
@@ -521,7 +661,7 @@ async function handleSendMessage(event) {
     }
 }
 
-function addMessage(role, text, modelName = '') {
+function addMessage(role, text, modelName = '', assets = [], attachment = null) {
     if (!messages) return;
 
     removeWelcomeScreen();
@@ -586,6 +726,12 @@ function addMessage(role, text, modelName = '') {
         messageContent.appendChild(messageText);
     }
 
+    appendMessageAttachment(messageContent, attachment);
+
+    if (Array.isArray(assets)) {
+        assets.forEach((asset) => appendGeneratedAsset(messageContent, asset));
+    }
+
     if (role === 'assistant' && modelName) {
         const modelLabel = document.createElement('strong');
         modelLabel.className = 'model-label';
@@ -593,10 +739,110 @@ function addMessage(role, text, modelName = '') {
         messageContent.appendChild(modelLabel);
     }
 
+    if (role === 'assistant' && modelName !== '오류' && speechAvailable) {
+        const speechButton = document.createElement('button');
+        speechButton.type = 'button';
+        speechButton.className = 'speech-button';
+        speechButton.textContent = '🔊 AI 음성 듣기';
+        speechButton.title = 'AI 생성 음성으로 답변 듣기';
+        speechButton.addEventListener('click', async () => {
+            speechButton.disabled = true;
+            speechButton.textContent = '음성 생성 중…';
+            try {
+                const response = await fetch('/api/speech/synthesize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ text: content.slice(0, 4000) }),
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.message || '음성을 생성하지 못했습니다.');
+                }
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.setAttribute('aria-label', 'AI 생성 음성');
+                audio.src = URL.createObjectURL(await response.blob());
+                speechButton.replaceWith(audio);
+            } catch (error) {
+                speechButton.textContent = '🔊 AI 음성 듣기';
+                speechButton.disabled = false;
+                alert(error.message);
+            }
+        });
+        messageContent.appendChild(speechButton);
+    }
+
     message.appendChild(messageContent);
     messages.appendChild(message);
 
     messages.scrollTop = messages.scrollHeight;
+    return message;
+}
+
+function appendMessageAttachment(container, attachment) {
+    if (!attachment?.name) return;
+    const sourceUrl = attachment.url || attachment.local_url || '';
+    const item = document.createElement('div');
+    item.className = 'message-attachment';
+
+    if (String(attachment.mime_type || '').startsWith('image/') && sourceUrl) {
+        const image = document.createElement('img');
+        image.className = 'message-attachment-image';
+        image.alt = attachment.name;
+        image.loading = 'lazy';
+        image.src = sourceUrl;
+        item.appendChild(image);
+    }
+
+    if (sourceUrl) {
+        const link = document.createElement('a');
+        link.href = sourceUrl;
+        link.download = attachment.name;
+        link.rel = 'noopener';
+        link.textContent = `📎 ${attachment.name}`;
+        item.appendChild(link);
+    } else {
+        const label = document.createElement('span');
+        label.textContent = `📎 ${attachment.name}`;
+        item.appendChild(label);
+    }
+
+    container.appendChild(item);
+}
+
+function replaceMessageAttachment(messageElement, attachment) {
+    const content = messageElement?.querySelector('.message-content');
+    if (!content) return;
+    const oldAttachment = content.querySelector('.message-attachment');
+    const oldImage = oldAttachment?.querySelector('img');
+    const oldLink = oldAttachment?.querySelector('a');
+    const oldBlobUrl = oldImage?.src.startsWith('blob:')
+        ? oldImage.src
+        : (oldLink?.href.startsWith('blob:') ? oldLink.href : null);
+    if (oldBlobUrl) URL.revokeObjectURL(oldBlobUrl);
+    oldAttachment?.remove();
+    appendMessageAttachment(content, attachment);
+}
+
+function stripGeneratedAssetLinks(text, assets) {
+    let result = String(text ?? '');
+    (assets || []).forEach((asset) => {
+        if (asset?.url) {
+            const escapedUrl = asset.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            result = result.replace(new RegExp(`!?\\[[^\\]]*\\]\\(${escapedUrl}\\)`, 'g'), '');
+        }
+    });
+    return result.trim();
+}
+
+function appendGeneratedAsset(container, asset) {
+    if (!asset?.url || !String(asset.mime_type || '').startsWith('image/')) return;
+    const image = document.createElement('img');
+    image.alt = asset.title || '생성된 이미지';
+    image.loading = 'lazy';
+    image.src = asset.url;
+    container.appendChild(image);
 }
 
 function addThinkingIndicator() {
@@ -758,4 +1004,235 @@ function convertFileToBase64(file) {
 
         reader.readAsDataURL(file);
     });
+}
+
+function createMessageId() {
+    return window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function conversationCacheKey(threadId = currentThreadId) {
+    return `${currentUserKey}:${threadId === null ? 'draft' : threadId}`;
+}
+
+function activeCacheStorageKey() {
+    return `isf-active-conversation:${currentUserKey}`;
+}
+
+function setActiveConversationKey() {
+    localStorage.setItem(activeCacheStorageKey(), threadIdStorageValue(currentThreadId));
+}
+
+function threadIdStorageValue(threadId) {
+    return threadId === null ? 'draft' : String(threadId);
+}
+
+function openConversationCache() {
+    if (cacheDbPromise) return cacheDbPromise;
+    cacheDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open('isf-chat-cache-v1', 1);
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains('conversations')) {
+                db.createObjectStore('conversations', { keyPath: 'key' });
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    return cacheDbPromise;
+}
+
+async function persistCurrentConversation(dirty = true) {
+    if (!currentMessages.length) return;
+    const key = conversationCacheKey();
+    const record = {
+        key,
+        threadId: currentThreadId,
+        messages: currentMessages,
+        serverVersion: currentServerVersion,
+        revision: currentRevision,
+        dirty,
+        updatedAt: Date.now(),
+    };
+    try {
+        const db = await openConversationCache();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction('conversations', 'readwrite');
+            tx.objectStore('conversations').put(record);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+        setActiveConversationKey();
+        if (dirty) setSyncStatus('브라우저에 임시 저장했습니다. 잠시 뒤 대화 묶음을 서버에 저장합니다.');
+    } catch (error) {
+        console.error('브라우저 임시 대화 저장 실패:', error);
+        setSyncStatus('브라우저 임시 저장에 실패했습니다. 새로고침 전에 대화 내용을 복사해 주세요.');
+    }
+}
+
+async function readCachedConversation(threadId) {
+    try {
+        const db = await openConversationCache();
+        return await new Promise((resolve, reject) => {
+            const request = db.transaction('conversations', 'readonly')
+                .objectStore('conversations').get(conversationCacheKey(threadId));
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+        });
+    } catch (error) {
+        console.error('브라우저 임시 대화 조회 실패:', error);
+        return null;
+    }
+}
+
+async function deleteCachedConversation(threadId) {
+    try {
+        const db = await openConversationCache();
+        const keys = [conversationCacheKey(threadId)];
+        if (threadId === null) keys.push(conversationCacheKey(null));
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction('conversations', 'readwrite');
+            keys.forEach((key) => tx.objectStore('conversations').delete(key));
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (error) {
+        console.error('브라우저 임시 대화 삭제 실패:', error);
+    }
+}
+
+async function restoreActiveConversation() {
+    try {
+        const active = localStorage.getItem(activeCacheStorageKey());
+        if (!active) return;
+        const threadId = active === 'draft' ? null : Number(active);
+        const record = await readCachedConversation(threadId);
+        if (!record?.messages?.length) return;
+        if (threadId !== null) {
+            await loadChatThread(threadId);
+            return;
+        }
+        currentThreadId = record.threadId ?? null;
+        currentMessages = record.messages;
+        currentServerVersion = record.serverVersion || 0;
+        currentRevision = record.revision || 0;
+        messages.innerHTML = '';
+        currentMessages.forEach((msg) => addMessage(
+            msg.role,
+            msg.content,
+            msg.role === 'assistant' ? msg.provider : '',
+            msg.assets || [],
+            msg.attachment || (msg.attachment_name ? { name: msg.attachment_name } : null)
+        ));
+        setActiveHistoryItem();
+        if (record.dirty) scheduleConversationSync(1000);
+    } catch (error) {
+        console.error('임시 대화 복구 실패:', error);
+    }
+}
+
+function scheduleConversationSync(delay = 18000) {
+    if (syncTimer) clearTimeout(syncTimer);
+    if (!currentMessages.length || currentThreadId === null) return;
+    syncTimer = setTimeout(() => flushConversation(), delay);
+    if (currentMessages.length >= 4) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => flushConversation(), 1500);
+    }
+}
+
+async function flushConversation() {
+    if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+    }
+    if (!currentMessages.length) return;
+    await persistCurrentConversation(true);
+    if (currentThreadId === null) {
+        setSyncStatus('브라우저에 임시 저장 중입니다. AI 응답 뒤 서버로 묶어 저장합니다.');
+        return;
+    }
+    if (!navigator.onLine) {
+        setSyncStatus('오프라인입니다. 브라우저 임시본을 보관하고 연결 복구 후 다시 저장합니다.');
+        return;
+    }
+    if (syncInFlight) {
+        await syncInFlight;
+        return;
+    }
+
+    const threadId = currentThreadId;
+    const revision = currentRevision;
+    const serverVersion = currentServerVersion;
+    const messagesToSync = currentMessages.map((item) => ({ ...item }));
+    const key = conversationCacheKey(threadId);
+    syncInFlight = (async () => {
+        try {
+            const response = await fetch(`/api/chats/${threadId}/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    messages: messagesToSync,
+                    expected_version: serverVersion,
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                console.warn('대화 묶음 동기화 보류:', data.message || response.status);
+                setSyncStatus(`${data.message || '서버 저장이 보류되었습니다.'} 브라우저 임시본은 유지됩니다.`);
+                return;
+            }
+            const db = await openConversationCache();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction('conversations', 'readwrite');
+                const store = tx.objectStore('conversations');
+                const request = store.get(key);
+                request.onsuccess = () => {
+                    const record = request.result;
+                    if (record) {
+                        record.serverVersion = data.version;
+                        if (record.revision === revision) record.dirty = false;
+                        store.put(record);
+                    }
+                };
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+            });
+            if (currentThreadId === threadId) {
+                currentServerVersion = data.version;
+                if (currentRevision !== revision) {
+                    setSyncStatus('이전 묶음 저장 완료. 새 메시지를 이어서 서버에 저장합니다.');
+                    scheduleConversationSync();
+                } else {
+                    setSyncStatus('대화가 서버에 저장되었습니다.');
+                }
+            }
+        } catch (error) {
+            console.error('대화 묶음 동기화 실패. 브라우저 임시본은 유지합니다:', error);
+            setSyncStatus('서버 저장에 실패했습니다. 브라우저 임시본을 보관하고 재시도합니다.');
+        } finally {
+            syncInFlight = null;
+        }
+    })();
+    await syncInFlight;
+}
+
+function setSyncStatus(text) {
+    if (syncStatus) syncStatus.textContent = text;
+}
+
+function persistAndBeacon() {
+    if (!currentMessages.length) return;
+    persistCurrentConversation(true);
+    if (currentThreadId === null || !navigator.onLine) return;
+    const payload = JSON.stringify({
+        messages: currentMessages,
+        expected_version: currentServerVersion,
+    });
+    navigator.sendBeacon(
+        `/api/chats/${currentThreadId}/sync`,
+        new Blob([payload], { type: 'application/json' })
+    );
 }

@@ -658,6 +658,28 @@ button {
     background: transparent;
 }
 
+.message-attachment {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 13px;
+}
+
+.message-attachment a {
+    color: var(--navy-700);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+}
+
+.message-content .message-attachment-image {
+    max-width: min(360px, 100%);
+    max-height: 360px;
+    object-fit: contain;
+    border: 1px solid var(--navy-200);
+    border-radius: 10px;
+}
+
 .model-label {
     display: block;
     margin-top: 9px;
@@ -666,6 +688,30 @@ button {
     font-weight: 600;
     line-height: 1.4;
     text-transform: lowercase;
+}
+
+.speech-button {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 10px;
+    padding: 5px 9px;
+    border: 1px solid var(--navy-200);
+    border-radius: 999px;
+    color: var(--navy-800);
+    background: var(--white);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.speech-button:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.message-content audio {
+    display: block;
+    width: min(360px, 100%);
+    margin-top: 10px;
 }
 
 /* 메시지 입력 */

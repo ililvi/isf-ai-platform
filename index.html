@@ -150,16 +150,16 @@
             <button type="button" id="removeFileBtn" class="remove-file-btn">✕</button>
         </div>
 
-        <input type="file" id="fileInput" accept="image/*,.pdf,.txt,.csv,.json,.md" style="display: none;">
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/gif,image/webp,audio/*,.pdf,.txt,.csv,.json,.xml,.md,.docx,.xlsx,.pptx" style="display: none;">
         
         <textarea id="messageInput" rows="1" placeholder="무엇이든 물어보세요"></textarea>
         <div class="composer-bottom">
-            <button type="button" class="attach-button" id="attachButton" aria-label="파일 첨부">＋</button>
+            <button type="button" class="attach-button" id="attachButton" aria-label="파일 첨부" title="이미지, PDF, 문서, 표, 프레젠테이션, 음성 (최대 10MB)">＋</button>
             <span class="selected-model" id="selectedModel">GPT 사용 중</span>
             <button type="submit" class="send-button" id="sendButton" aria-label="메시지 전송">↑</button>
         </div>
     </form>
-    <p class="notice">현재는 화면과 동작을 확인하는 초기 테스트 버전입니다.</p>
+    <p class="notice" id="syncStatus" aria-live="polite">대화는 브라우저에 임시 저장한 뒤 여러 메시지를 묶어 서버에 저장합니다.</p>
 </footer>
         </main>
     </div>

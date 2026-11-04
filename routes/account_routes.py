@@ -70,6 +70,7 @@ def get_current_user():
 
     return jsonify({
         'isLoggedIn': True,
+        'id': user_id,
         'username': session.get('username'),
         'email': session.get('email')
     }), 200

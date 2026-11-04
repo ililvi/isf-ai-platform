@@ -18,12 +18,20 @@ def create_app():
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+    # A 10MB file becomes about 13.4MB after base64 encoding; leave room for
+    # the JSON request and recent chat history around it.
+    app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024
 
     db.init_app(app)
     migrate.init_app(app, db)
 
-    from models import User, ChatThread, ChatMessage
+    from models import (
+        User,
+        Conversation,
+        ConversationDocument,
+        ConversationEmbedding,
+        Attachment,
+    )
     from routes import page_routes, account_routes, chat_routes, profile_routes
     from routes import google_login
 
@@ -51,7 +59,7 @@ def create_app():
     @app.errorhandler(413)
     def too_large(error):
         return jsonify({
-            'error': '업로드 파일 용량이 제한(16MB)을 초과했습니다.'
+            'error': '요청 크기 제한(20MB)을 초과했습니다. 첨부파일은 파일당 10MB 이하로 올려 주세요.'
         }), 413
 
     @app.get('/api/db-check')

@@ -1,100 +1,146 @@
+from datetime import datetime, timezone
 
-from datetime import datetime
+from pgvector.sqlalchemy import Vector
+from sqlalchemy.dialects.postgresql import JSONB
+
 from extensions import db
 
 
-# ==========================================================
-# 사용자
-# ==========================================================
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
 class User(db.Model):
-    __tablename__ = 'users'
+    __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(50), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
-
-    # 이메일 로그인 사용자: 암호화된 비밀번호 저장
-    # Google 전용 사용자: NULL 허용
     password = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    google_sub = db.Column(db.String(255), unique=True, nullable=True)
 
-    # Google 계정 고유 식별자
-    google_sub = db.Column(
-        db.String(255),
-        unique=True,
-        nullable=True
-    )
-
-    created_at = db.Column(
-        db.DateTime,
-        default=datetime.utcnow
+    conversations = db.relationship(
+        "Conversation",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
 
-# ==========================================================
-# 채팅방
-# ==========================================================
-class ChatThread(db.Model):
-    __tablename__ = 'chat_threads'
+class Conversation(db.Model):
+    __tablename__ = "conversations"
+    __table_args__ = (
+        db.Index(
+            "ix_conversations_user_updated",
+            "user_id",
+            "updated_at",
+        ),
+    )
 
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.BigInteger, primary_key=True)
     user_id = db.Column(
         db.Integer,
-        db.ForeignKey('users.id'),
-        nullable=False
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title = db.Column(db.String(255), nullable=False, default="새 대화")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    user = db.relationship("User", back_populates="conversations")
+    document = db.relationship(
+        "ConversationDocument",
+        back_populates="conversation",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    embeddings = db.relationship(
+        "ConversationEmbedding",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    attachments = db.relationship(
+        "Attachment",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
-    title = db.Column(
-        db.String(255),
-        default="새 대화"
+
+class ConversationDocument(db.Model):
+    __tablename__ = "conversation_documents"
+
+    conversation_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("conversations.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    content = db.Column(JSONB, nullable=False)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    conversation = db.relationship("Conversation", back_populates="document")
+
+
+class ConversationEmbedding(db.Model):
+    __tablename__ = "conversation_embeddings"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "conversation_id",
+            "chunk_no",
+            "source_version",
+            name="uq_conversation_embedding_chunk_version",
+        ),
+        db.Index(
+            "ix_conversation_embeddings_conversation",
+            "conversation_id",
+        ),
+        db.Index(
+            "ix_conversation_embeddings_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
     )
 
-    created_at = db.Column(
-        db.DateTime,
-        default=datetime.utcnow
+    id = db.Column(db.BigInteger, primary_key=True)
+    conversation_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
     )
+    chunk_no = db.Column(db.Integer, nullable=False)
+    source_version = db.Column(db.Integer, nullable=False)
+    chunk_text = db.Column(db.Text, nullable=False)
+    embedding = db.Column(Vector(1536), nullable=False)
+    embedding_model = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
-    messages = db.relationship(
-        'ChatMessage',
-        backref='thread',
-        lazy=True,
-        cascade="all, delete-orphan"
+    conversation = db.relationship("Conversation", back_populates="embeddings")
+
+
+class Attachment(db.Model):
+    __tablename__ = "attachments"
+    __table_args__ = (
+        db.Index("ix_attachments_conversation_id", "conversation_id"),
     )
-
-
-# ==========================================================
-# 채팅 메시지
-# ==========================================================
-class ChatMessage(db.Model):
-    __tablename__ = 'chat_messages'
 
     id = db.Column(db.Integer, primary_key=True)
-    thread_id = db.Column(
-        db.Integer,
-        db.ForeignKey('chat_threads.id'),
-        nullable=False
+    conversation_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
     )
+    # The message lives inside conversation_documents.content (JSONB),
+    # so this is an application-level reference rather than a SQL FK.
+    message_id = db.Column(db.String(100), nullable=True)
+    original_name = db.Column(db.String(255), nullable=False)
+    file_path = db.Column(db.String(500), nullable=False)
+    file_type = db.Column(db.String(255), nullable=False)
+    file_size = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
-    role = db.Column(
-        db.String(20),
-        nullable=False
-    )
-
-    content = db.Column(
-        db.Text,
-        nullable=False
-    )
-
-    provider = db.Column(
-        db.String(30),
-        nullable=True
-    )
-
-    model = db.Column(
-        db.String(100),
-        nullable=True
-    )
-
-    created_at = db.Column(
-        db.DateTime,
-        default=datetime.utcnow
-    )
+    conversation = db.relationship("Conversation", back_populates="attachments")
