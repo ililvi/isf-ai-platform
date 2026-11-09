@@ -5,8 +5,10 @@ from pathlib import Path
 
 from flask import current_app, g
 
+from sqlalchemy import func
+
 from extensions import db
-from models import Attachment
+from models import Attachment, Conversation
 
 
 def media_storage_dir():
@@ -52,6 +54,30 @@ def store_generated_image(conversation_id, title, image_bytes, mime_type="image/
 def store_uploaded_attachment(conversation_id, message_id, name, content, mime_type):
     if not content or len(content) > 10 * 1024 * 1024:
         raise ValueError("첨부파일은 10MB 이하만 업로드할 수 있습니다.")
+
+    max_storage = int(os.getenv("MAX_USER_STORAGE_MB", "100")) * 1024 * 1024
+
+    conversation = db.session.get(Conversation, conversation_id)
+
+    if conversation is None:
+        raise ValueError("대화방을 찾을 수 없습니다.")
+
+    used_storage = (
+        db.session.query(func.coalesce(func.sum(Attachment.file_size), 0))
+        .join(Conversation, Attachment.conversation_id == Conversation.id)
+        .filter(
+            Conversation.user_id == conversation.user_id,
+            Attachment.file_path.startswith("uploaded_"),
+        )
+        .scalar()
+    )
+
+    if used_storage + len(content) > max_storage:
+        raise ValueError(
+            f"사용자당 업로드 파일은 최대 "
+            f"{max_storage // (1024 * 1024)}MB까지 저장할 수 있습니다. "
+            "기존 파일을 정리한 후 다시 시도해 주세요."
+        )
 
     extensions = {
         "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp",

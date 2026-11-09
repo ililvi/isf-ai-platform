@@ -17,3 +17,6 @@ Thumbs.db
 # 압축파일
 *.zipcloudflared.exe
 cloudflared.exe
+
+cleanup_files.log
+instance/generated_media/

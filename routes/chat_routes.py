@@ -1,5 +1,4 @@
 import os
-import os
 from datetime import timezone
 
 from flask import Blueprint, Response, current_app, g, jsonify, request, send_from_directory, session
@@ -10,13 +9,17 @@ from extensions import db
 from models import Attachment, Conversation, ConversationDocument, utc_now
 from services.ai_service import generate_ai_answer
 from services.chat_helpers import make_conversation_title, normalize_provider
-from services.conversation_context import MAX_TURN_CHARS, build_chat_context, compact_history
-from services.embedding_service import index_appended_messages
+from services.conversation_context import MAX_TURN_CHARS, compact_history, build_memory_context
+from services.embedding_service import index_appended_messages, search_past_conversations
 from services.file_analysis import prepare_attachment
 from services.media_storage import cleanup_generated_files, media_storage_dir, store_uploaded_attachment
 from services.tool_registry import tool_capability_status
 
 bp = Blueprint("chats", __name__)
+
+MAX_CONVERSATIONS_PER_USER = int(
+    os.getenv("MAX_CONVERSATIONS_PER_USER", "10")
+)
 
 
 @bp.route("/api/tools/status", methods=["GET"])
@@ -210,9 +213,14 @@ def sync_chat_document(conversation_id):
             stored_file = Attachment.query.filter_by(
                 id=file_id, conversation_id=conversation.id
             ).first()
+            if stored_file is None:
+                item.pop("attachment", None)
+                item.pop("attachment_name", None)
+                item.pop("attachment_text", None)
+                continue
+
             if (
-                not stored_file
-                or not stored_file.file_path.startswith("uploaded_")
+                not stored_file.file_path.startswith("uploaded_")
                 or (stored_file.message_id and stored_file.message_id != item["id"])
             ):
                 return jsonify({"message": "대화에 연결된 첨부파일이 아닙니다."}), 400
@@ -255,11 +263,11 @@ def sync_chat_document(conversation_id):
     indexed_chunks = 0
     try:
         indexed_chunks = index_appended_messages(
-            conversation.id,
-            next_version,
-            new_messages,
-            replace=not is_append,
-        )
+        conversation.id,
+        next_version,
+        normalized_messages,
+        replace=True,
+    )
     except Exception:
         # The original conversation remains the source of truth if indexing is
         # unavailable; a later batch can rebuild the semantic index.
@@ -341,6 +349,18 @@ def send_chat_message():
 
     try:
         if not conversation_id:
+            conversation_count = Conversation.query.filter_by(
+                user_id=user_id
+            ).count()
+
+            if conversation_count >= MAX_CONVERSATIONS_PER_USER:
+                return jsonify({
+                    "message": (
+                        f"대화방은 최대 {MAX_CONVERSATIONS_PER_USER}개까지 "
+                        "생성할 수 있습니다. 기존 대화방을 삭제한 후 다시 시도해 주세요."
+                    )
+                }), 403
+
             conversation = Conversation(
                 user_id=user_id,
                 title=make_conversation_title(display_prompt),
@@ -374,7 +394,32 @@ def send_chat_message():
         # Tool loops need the ordered turns as structured messages. Keep the
         # provider input bounded; the UI still retains the complete transcript.
         previous_messages = compact_history(previous_messages)
-        prompt = build_chat_context(previous_messages, user_message)
+
+        past_conversations = search_past_conversations(
+            user_id,
+            conversation.id,
+            user_message
+        )
+        print("과거 대화 검색 결과:", past_conversations)
+
+        memory_context = build_memory_context(past_conversations)
+        history = previous_messages
+
+        if memory_context:
+            history = [
+                {
+                    "role": "user",
+                    "content": (
+                        "[이전 대화 참고 자료]\n"
+                        "아래는 현재 사용자의 과거 대화 기록입니다. "
+                        "현재 대화와 구분해서 참고하세요. "
+                        "사용자가 직접 말한 정보를 AI의 과거 답변보다 우선하세요.\n\n"
+                        f"{memory_context}"
+                    ),
+                },
+                *previous_messages[-19:],
+            ]
+
         attachment = prepare_attachment(file_info) if file_info else None
         attachment_text = attachment.get("text", "") if attachment else ""
         pending_attachment = None
@@ -410,7 +455,7 @@ def send_chat_message():
                     pass
 
         answer, used_model, generated_assets = generate_ai_answer(
-            provider, previous_messages, user_message, attachment, user_id, conversation.id
+            provider, history, user_message, attachment, user_id, conversation.id
         )
 
         now = utc_now()
@@ -435,7 +480,12 @@ def send_chat_message():
         )
 
     session["request_count"] = session.get("request_count", 0) + 1
-    estimated_tokens = (len(prompt) + len(answer)) // 2
+    estimated_tokens = (
+        len(memory_context)
+        + sum(len(str(m.get("content", ""))) for m in history)
+        + len(user_message)
+        + len(answer)
+    ) // 2
     session["used_tokens"] = session.get("used_tokens", 0) + estimated_tokens
 
     return jsonify({

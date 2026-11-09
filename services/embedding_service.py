@@ -1,11 +1,10 @@
-"""Optional, batched conversation indexing for pgvector."""
+
 import os
 
 from openai import OpenAI
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
 EMBEDDING_DIMENSIONS = 1536
-MAX_CHUNK_CHARS = 1800
 
 
 def _embedding_client():
@@ -14,45 +13,39 @@ def _embedding_client():
 
 
 def chunk_messages(messages):
-    chunks = []
-    current = []
-    current_chars = 0
+    lines = []
+
     for message in messages:
-        role = "사용자" if message.get("role") == "user" else "AI"
-        assets = message.get("assets") or []
-        if assets:
-            # Generated file/image payloads are represented semantically by
-            # their short title only; binary/file output never enters vectors.
-            text = "\n".join(str(asset.get("title", "")).strip() for asset in assets if isinstance(asset, dict))
-        else:
-            text = str(message.get("content", "")).strip()
-            attachment_text = str(message.get("attachment_text", "")).strip()
-            if attachment_text:
-                text += f"\n첨부파일 내용: {attachment_text}"
-        if not text:
+        if message.get("role") not in {"user", "assistant"}:
             continue
-        line = f"{role}: {text}"
-        max_line_chars = MAX_CHUNK_CHARS - len(role) - 12
-        parts = [line] if len(line) <= MAX_CHUNK_CHARS else [
-            f"{role} (계속): {text[index:index + max_line_chars]}"
-            for index in range(0, len(text), max_line_chars)
-        ]
-        for part in parts:
-            if current and current_chars + len(part) + 1 > MAX_CHUNK_CHARS:
-                chunks.append("\n".join(current))
-                current, current_chars = [], 0
-            current.append(part)
-            current_chars += len(part)
-    if current:
-        chunks.append("\n".join(current))
-    return chunks
+
+        role = "사용자" if message["role"] == "user" else "AI"
+        content = str(message.get("content") or "").strip()
+        attachment_text = str(message.get("attachment_text") or "").strip()
+
+        if attachment_text:
+            content += f"\n첨부파일 내용: {attachment_text}"
+
+        if content.strip():
+            lines.append(f"{role}: {content.strip()}")
+
+    text = "\n".join(lines)
+    chunk_size = 4000
+
+    return [
+        text[i:i + chunk_size]
+        for i in range(0, len(text), chunk_size)
+    ]
 
 
 def embed_texts(texts):
     client = _embedding_client()
+
     if not client or not texts:
         return None
+
     vectors = []
+
     for start in range(0, len(texts), 64):
         response = client.embeddings.create(
             model=EMBEDDING_MODEL,
@@ -60,34 +53,122 @@ def embed_texts(texts):
             dimensions=EMBEDDING_DIMENSIONS,
         )
         vectors.extend(item.embedding for item in response.data)
+
     return vectors
 
 
 def index_appended_messages(conversation_id, source_version, messages, replace=False):
-    """Store only newly appended chunks; rebuild on edits to an old snapshot."""
-    chunks = chunk_messages(messages)
-    vectors = embed_texts(chunks)
-    if vectors is None:
-        return 0
-
     from extensions import db
     from models import ConversationEmbedding
 
-    if replace:
-        ConversationEmbedding.query.filter_by(conversation_id=conversation_id).delete(
-            synchronize_session=False
+    chunks = chunk_messages(messages)
+
+    if not chunks:
+        ConversationEmbedding.query.filter_by(
+            conversation_id=conversation_id
+        ).delete(synchronize_session=False)
+        return 0
+
+    vectors = embed_texts(chunks)
+
+    if not vectors:
+        return 0
+
+    ConversationEmbedding.query.filter_by(
+        conversation_id=conversation_id
+    ).delete(synchronize_session=False)
+
+    for chunk_no, (text, vector) in enumerate(zip(chunks, vectors)):
+        db.session.add(
+            ConversationEmbedding(
+                conversation_id=conversation_id,
+                chunk_no=chunk_no,
+                source_version=source_version,
+                chunk_text=text,
+                embedding=vector,
+                embedding_model=EMBEDDING_MODEL,
+            )
         )
 
-    existing_count = ConversationEmbedding.query.filter_by(
-        conversation_id=conversation_id
-    ).count()
-    for index, (chunk, vector) in enumerate(zip(chunks, vectors), start=existing_count):
-        db.session.add(ConversationEmbedding(
-            conversation_id=conversation_id,
-            chunk_no=index,
-            source_version=source_version,
-            chunk_text=chunk,
-            embedding=vector,
-            embedding_model=EMBEDDING_MODEL,
-        ))
     return len(chunks)
+
+    ConversationEmbedding.query.filter_by(
+        conversation_id=conversation_id
+    ).delete(synchronize_session=False)
+
+    db.session.add(
+        ConversationEmbedding(
+            conversation_id=conversation_id,
+            chunk_no=0,
+            source_version=source_version,
+            chunk_text=text,
+            embedding=vectors[0],
+            embedding_model=EMBEDDING_MODEL,
+        )
+    )
+
+    return 1
+
+
+def search_past_conversations(user_id, conversation_id, question, limit=3):
+    from extensions import db
+    from models import Conversation, ConversationDocument, ConversationEmbedding
+
+    if not question or not question.strip():
+        return []
+
+    vectors = embed_texts([question])
+
+    if not vectors:
+        return []
+
+    distance = ConversationEmbedding.embedding.cosine_distance(vectors[0])
+
+    results = (
+        db.session.query(
+            Conversation.id.label("conversation_id"),
+            ConversationDocument.content,
+            distance.label("distance"),
+        )
+        .join(
+            ConversationEmbedding,
+            ConversationEmbedding.conversation_id == Conversation.id,
+        )
+        .join(
+            ConversationDocument,
+            ConversationDocument.conversation_id == Conversation.id,
+        )
+        .filter(
+            Conversation.user_id == user_id,
+            Conversation.id != conversation_id,
+            ConversationEmbedding.embedding_model == EMBEDDING_MODEL,
+            ConversationEmbedding.source_version == ConversationDocument.version,
+        )
+        .order_by(distance)
+        .limit(max(limit * 5, 10))
+        .all()
+    )
+
+    conversations = []
+    seen = set()
+
+    for row in results:
+        if row.conversation_id in seen:
+            continue
+
+        if row.distance is None or row.distance > 0.65:
+            continue
+
+        content = row.content or {}
+        messages = content.get("messages", [])
+
+        if not isinstance(messages, list) or not messages:
+            continue
+
+        seen.add(row.conversation_id)
+        conversations.append(messages)
+
+        if len(conversations) >= limit:
+            break
+
+    return conversations

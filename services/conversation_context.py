@@ -35,3 +35,35 @@ def build_chat_context(messages, new_message):
 
     lines.append(f"사용자: {new_message[-MAX_TURN_CHARS:]}")
     return "\n".join(lines)
+
+def build_memory_context(past_conversations, max_chars=12000):
+    memories = []
+    remaining = max_chars
+
+    for index, messages in enumerate(past_conversations, 1):
+        lines = []
+
+        for message in messages:
+            if message.get("role") not in {"user", "assistant"}:
+                continue
+
+            role = "사용자" if message["role"] == "user" else "AI"
+            content = str(message.get("content", "")).strip()
+
+            if content:
+                lines.append(f"{role}: {content}")
+
+        if not lines:
+            continue
+
+        text = f"[과거 대화 {index}]\n" + "\n".join(lines)
+        text = text[:remaining]
+
+        if text:
+            memories.append(text)
+            remaining -= len(text)
+
+        if remaining <= 0:
+            break
+
+    return "\n\n".join(memories)
