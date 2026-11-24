@@ -21,6 +21,9 @@ def get_output_budget(message, attachment=None):
     if any(word in text for word in detail_words):
         return 2048
 
+    if any(word in text for word in ("\uB274\uC2A4", "\uAE30\uC0AC", "news", "article")):
+        return 2048
+
     if len(text) <= 30:
         return 512
 
@@ -32,7 +35,18 @@ ANSWER_POLICY = (
     "Match detail to the user's request. "
     "Avoid repetition and unnecessary examples. "
     "Use fenced Markdown blocks for code. "
-    "Use relevant memory without repeating unrelated history."
+    "Use relevant memory without repeating unrelated history. "
+    "Answer clear requests directly without unnecessary follow-up questions. "
+    "Focus on the latest user request. "
+    "Use previous conversations only when relevant to the current request. "
+    "Do not revisit unrelated previous topics. "
+    "For news requests, use actual search results and provide individual article URLs when available. "
+    "Never claim to have searched or read a page without a successful tool result. "
+    "Use available tools immediately for current news, weather, time, and other real-time information without asking for permission. "
+    "Use tool results to provide the final answer in the same turn. "
+    "For unspecified news regions, default to South Korea when the user asks in Korean. "
+    "Include source URLs and publication dates when available. "
+    "If a tool fails, report the failure without inventing information."
 )
 
 

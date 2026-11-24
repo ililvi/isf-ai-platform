@@ -179,13 +179,67 @@ def _web_search(query):
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
         raise ValueError("웹 검색을 사용하려면 TAVILY_API_KEY를 설정해야 합니다.")
-    response = requests.post("https://api.tavily.com/search", json={
-        "api_key": api_key, "query": query, "max_results": 5,
-        "include_answer": False, "search_depth": "basic",
-    }, timeout=15)
+
+    text = query.lower()
+    is_news = any(word in text for word in ("뉴스", "기사", "속보", "news"))
+
+    payload = {
+        "api_key": api_key,
+        "query": query,
+        "max_results": 5,
+        "include_answer": False,
+        "include_raw_content": False,
+        "search_depth": "basic",
+    }
+
+    if is_news:
+        payload["topic"] = "news"
+        payload["include_domains"] = [
+            "yna.co.kr",
+            "news.kbs.co.kr",
+            "imnews.imbc.com",
+            "news.sbs.co.kr",
+            "ytn.co.kr",
+            "news.jtbc.co.kr",
+            "newsis.com",
+            "news1.kr",
+        ]
+        payload["time_range"] = (
+            "week" if any(word in text for word in ("오늘", "금일", "today", "속보"))
+            else "week"
+        )
+
+    response = requests.post(
+        "https://api.tavily.com/search",
+        json=payload,
+        timeout=15,
+    )
     response.raise_for_status()
-    return [{"title": item.get("title"), "url": item.get("url"), "content": item.get("content", "")[:1200]}
-            for item in response.json().get("results", [])]
+    results = response.json().get("results", [])
+
+    if is_news and len(results) < 5:
+        payload.pop("include_domains", None)
+        fallback = requests.post(
+            "https://api.tavily.com/search",
+            json=payload,
+            timeout=15,
+        )
+        if fallback.ok:
+            seen = {item.get("url") for item in results}
+            for item in fallback.json().get("results", []):
+                if item.get("url") not in seen:
+                    results.append(item)
+                    seen.add(item.get("url"))
+
+    return [
+        {
+            "title": item.get("title"),
+            "url": item.get("url"),
+            "published_date": item.get("published_date"),
+            "content": item.get("content", "")[:1200],
+        }
+        for item in results[:5]
+    ]
 
 
 def _read_webpage(url):
