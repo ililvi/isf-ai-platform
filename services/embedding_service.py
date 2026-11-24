@@ -63,51 +63,50 @@ def index_appended_messages(conversation_id, source_version, messages, replace=F
 
     chunks = chunk_messages(messages)
 
-    if not chunks:
+    existing = ConversationEmbedding.query.filter_by(
+        conversation_id=conversation_id
+    ).all()
+
+    reusable = {
+        row.chunk_text: row.embedding
+        for row in existing
+        if row.embedding_model == EMBEDDING_MODEL
+    }
+
+    missing = list(dict.fromkeys(
+        text for text in chunks if text not in reusable
+    ))
+
+    if missing:
+        vectors = embed_texts(missing)
+        if vectors is None or len(vectors) != len(missing):
+            return 0
+        reusable.update(zip(missing, vectors))
+
+    with db.session.begin_nested():
         ConversationEmbedding.query.filter_by(
             conversation_id=conversation_id
         ).delete(synchronize_session=False)
-        return 0
 
-    vectors = embed_texts(chunks)
-
-    if not vectors:
-        return 0
-
-    ConversationEmbedding.query.filter_by(
-        conversation_id=conversation_id
-    ).delete(synchronize_session=False)
-
-    for chunk_no, (text, vector) in enumerate(zip(chunks, vectors)):
-        db.session.add(
-            ConversationEmbedding(
-                conversation_id=conversation_id,
-                chunk_no=chunk_no,
-                source_version=source_version,
-                chunk_text=text,
-                embedding=vector,
-                embedding_model=EMBEDDING_MODEL,
+        for chunk_no, text in enumerate(chunks):
+            db.session.add(
+                ConversationEmbedding(
+                    conversation_id=conversation_id,
+                    chunk_no=chunk_no,
+                    source_version=source_version,
+                    chunk_text=text,
+                    embedding=reusable[text],
+                    embedding_model=EMBEDDING_MODEL,
+                )
             )
-        )
 
-    return len(chunks)
-
-    ConversationEmbedding.query.filter_by(
-        conversation_id=conversation_id
-    ).delete(synchronize_session=False)
-
-    db.session.add(
-        ConversationEmbedding(
-            conversation_id=conversation_id,
-            chunk_no=0,
-            source_version=source_version,
-            chunk_text=text,
-            embedding=vectors[0],
-            embedding_model=EMBEDDING_MODEL,
-        )
+    print(
+        f"[Embedding] total={len(chunks)}, "
+        f"reused={len(chunks) - len(missing)}, "
+        f"generated={len(missing)}"
     )
 
-    return 1
+    return len(chunks)
 
 
 def search_past_conversations(user_id, conversation_id, question, limit=3):
@@ -127,7 +126,7 @@ def search_past_conversations(user_id, conversation_id, question, limit=3):
     results = (
         db.session.query(
             Conversation.id.label("conversation_id"),
-            ConversationDocument.content,
+            ConversationEmbedding.chunk_text,
             distance.label("distance"),
         )
         .join(
@@ -159,14 +158,11 @@ def search_past_conversations(user_id, conversation_id, question, limit=3):
         if row.distance is None or row.distance > 0.65:
             continue
 
-        content = row.content or {}
-        messages = content.get("messages", [])
-
-        if not isinstance(messages, list) or not messages:
+        if not row.chunk_text:
             continue
 
         seen.add(row.conversation_id)
-        conversations.append(messages)
+        conversations.append(row.chunk_text)
 
         if len(conversations) >= limit:
             break

@@ -7,6 +7,8 @@ import anthropic
 from services.provider_tool_schemas import anthropic_tool_schemas
 from services.tool_registry import available_tools, execute_tool
 
+from services.token_optimizer import get_output_budget, ANSWER_POLICY, log_usage
+
 MAX_TOOL_ROUNDS = 4
 SYSTEM_PROMPT = (
     "당신은 ISF AI Platform의 assistant입니다. 최신 정보, 계산, 과거 대화, "
@@ -16,6 +18,7 @@ SYSTEM_PROMPT = (
     "도구 결과에 없는 사실을 만들지 말고, 검색 결과를 사용하면 출처 URL을 "
     "답변에 표시하세요."
 )
+
 
 
 def generate_claude_answer(history, message, attachment=None, user_id=None, conversation_id=None):
@@ -28,10 +31,10 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
     attachment_text = attachment.get("text", "") if attachment else ""
     shared_tools = available_tools(attachment_text or None, provider="claude")
     tools = anthropic_tool_schemas(shared_tools)
-    messages = []
-    for item in history[-20:]:
-        if item.get("role") in {"user", "assistant"}:
-            messages.append({"role": item["role"], "content": item.get("content", "")})
+    messages = list(history)
+    output_budget = get_output_budget(message, attachment)
+    if output_budget >= 2048:
+        output_budget *= 2
     current_content = [{"type": "text", "text": message or "첨부파일을 분석해 주세요."}]
     if attachment_text:
         current_content.append({"type": "text", "text": f"[첨부파일: {attachment['name']}]\n{attachment_text}"})
@@ -50,15 +53,35 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
                "file_text": attachment_text, "generated_assets": []}
     client = anthropic.Anthropic(api_key=api_key)
 
+    used_tokens = 0
+
     for round_index in range(MAX_TOOL_ROUNDS + 1):
         response = client.messages.create(
-            model=model, max_tokens=1400, system=SYSTEM_PROMPT,
+            model=model,
+            max_tokens=output_budget,
+            system=SYSTEM_PROMPT + ANSWER_POLICY,
             messages=messages, tools=tools or [],
         )
+        usage = response.usage
+        input_tokens = usage.input_tokens
+        output_tokens = usage.output_tokens
+        cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
+        cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
+        total_tokens = input_tokens + output_tokens + cache_read + cache_write
+        used_tokens += total_tokens
+
+        log_usage(
+            "Claude", output_budget,
+            input_tokens + cache_read + cache_write,
+            output_tokens,
+            total_tokens,
+            response.stop_reason
+        )
+
         calls = [block for block in response.content if getattr(block, "type", None) == "tool_use"]
         if not calls:
             text = "\n".join(block.text for block in response.content if getattr(block, "type", None) == "text")
-            return text, model, context["generated_assets"]
+            return text, model, context["generated_assets"], response.stop_reason == "max_tokens", used_tokens
         if round_index >= MAX_TOOL_ROUNDS:
             break
         messages.append({"role": "assistant", "content": response.content})
@@ -71,4 +94,4 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
                 "content": json.dumps(result, ensure_ascii=False)[:9000],
             })
         messages.append({"role": "user", "content": results})
-    return "도구를 여러 번 호출해 응답을 마무리하지 못했습니다. 질문을 조금 나누어 다시 시도해 주세요.", model, context["generated_assets"]
+    return "도구를 여러 번 호출해 응답을 마무리하지 못했습니다. 질문을 조금 나누어 다시 시도해 주세요.", model, context["generated_assets"], False, used_tokens

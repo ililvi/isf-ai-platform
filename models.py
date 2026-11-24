@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
@@ -26,16 +27,19 @@ class User(db.Model):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    projects = db.relationship(
+        "Project",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
-class Conversation(db.Model):
-    __tablename__ = "conversations"
+class Project(db.Model):
+    __tablename__ = "projects"
     __table_args__ = (
-        db.Index(
-            "ix_conversations_user_updated",
-            "user_id",
-            "updated_at",
-        ),
+        db.UniqueConstraint("user_id", "name"),
+        db.UniqueConstraint("id", "user_id"),
     )
 
     id = db.Column(db.BigInteger, primary_key=True)
@@ -44,11 +48,58 @@ class Conversation(db.Model):
         db.ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
+    name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )
+
+    user = db.relationship("User", back_populates="projects")
+    conversations = db.relationship(
+        "Conversation",
+        back_populates="project",
+        foreign_keys="Conversation.project_id",
+    )
+
+
+class Conversation(db.Model):
+    __tablename__ = "conversations"
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["project_id", "user_id"],
+            ["projects.id", "projects.user_id"],
+            name="conversations_project_owner_fkey",
+        ),
+        db.Index(
+            "ix_conversations_user_updated",
+            "user_id",
+            "updated_at",
+        ),
+        db.Index("ix_conversations_project_id", "project_id"),
+    )
+
+    id = db.Column(db.BigInteger, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    project_id = db.Column(db.BigInteger, nullable=True)
     title = db.Column(db.String(255), nullable=False, default="새 대화")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
-    user = db.relationship("User", back_populates="conversations")
+    user = db.relationship(
+        "User",
+        back_populates="conversations",
+        foreign_keys=[user_id],
+    )
+    project = db.relationship(
+        "Project",
+        back_populates="conversations",
+        foreign_keys=[project_id],
+    )
     document = db.relationship(
         "ConversationDocument",
         back_populates="conversation",
@@ -134,8 +185,6 @@ class Attachment(db.Model):
         db.ForeignKey("conversations.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # The message lives inside conversation_documents.content (JSONB),
-    # so this is an application-level reference rather than a SQL FK.
     message_id = db.Column(db.String(100), nullable=True)
     original_name = db.Column(db.String(255), nullable=False)
     file_path = db.Column(db.String(500), nullable=False)
