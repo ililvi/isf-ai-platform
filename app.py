@@ -42,6 +42,7 @@ def create_app():
         profile_routes,
         project_routes,
         google_login,
+        admin_routes,
     )
 
     # 기존 페이지 및 API 라우트 등록
@@ -51,6 +52,7 @@ def create_app():
         chat_routes,
         profile_routes,
         project_routes,
+        admin_routes,
     ):
         app.register_blueprint(module.bp)
 

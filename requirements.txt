@@ -54,3 +54,9 @@ websockets==16.1.1
 Werkzeug==3.1.9
 Authlib
 gunicorn
+# Document reading, creation, editing and scanned-PDF vision support
+openpyxl>=3.1.5
+python-docx>=1.2.0
+python-hwpx>=7.0.0
+reportlab>=4.4.9,<5
+PyMuPDF>=1.26.0

@@ -10,6 +10,10 @@ const historyList = document.getElementById('historyList');
 const fileInput = document.getElementById('fileInput');
 const filePreviewContainer = document.getElementById('filePreviewContainer');
 const fileNameDisplay = document.getElementById('fileNameDisplay');
+const filePreviewVisual = document.getElementById('filePreviewVisual');
+const filePreviewMeta = document.getElementById('filePreviewMeta');
+const imageGenerationButton = document.getElementById('imageGenerationButton');
+const imageGenerationHint = document.getElementById('imageGenerationHint');
 const removeFileBtn = document.getElementById('removeFileBtn');
 const syncStatus = document.getElementById('syncStatus');
 const projectList = document.getElementById('projectList');
@@ -21,6 +25,9 @@ let selectedProjectId = null;
 let currentChatProjectId = null;
 
 let selectedFile = null;
+let selectedFilePreviewUrl = null;
+let imageGenerationMode = false;
+const DEFAULT_MESSAGE_PLACEHOLDER = '무엇이든 물어보세요';
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 let isSending = false;
 let currentThreadId = null;
@@ -32,6 +39,7 @@ let syncTimer = null;
 let cacheDbPromise = null;
 let syncInFlight = null;
 let speechAvailable = false;
+let imageGenerationAvailable = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
     await checkAuthStatus();
@@ -83,21 +91,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             selectedFile = file;
-
-            if (fileNameDisplay) {
-                fileNameDisplay.textContent = `📎 ${file.name}`;
-            }
-
-            if (filePreviewContainer) {
-                filePreviewContainer.style.display = 'flex';
-            }
-
+            if (imageGenerationMode) setImageGenerationMode(false);
+            renderSelectedFilePreview(file);
             updateSendButton();
         });
     }
 
     if (removeFileBtn) {
         removeFileBtn.addEventListener('click', clearSelectedFile);
+    }
+
+    if (imageGenerationButton) {
+        imageGenerationButton.addEventListener('click', () => {
+            if (selectedFile) {
+                setSyncStatus('이미지 생성 모드를 사용하려면 먼저 첨부파일을 제거해 주세요.');
+                return;
+            }
+            setImageGenerationMode(!imageGenerationMode);
+        });
     }
 
     connectExampleButtons();
@@ -192,6 +203,13 @@ async function checkAuthStatus() {
                 if (toolResponse.ok) {
                     const toolStatus = await toolResponse.json();
                     speechAvailable = Boolean(toolStatus.speech_stt_tts);
+                    imageGenerationAvailable = Boolean(toolStatus.image_generation);
+                    if (imageGenerationButton) {
+                        imageGenerationButton.disabled = !imageGenerationAvailable;
+                        imageGenerationButton.title = imageGenerationAvailable
+                            ? '이미지 만들기'
+                            : '이미지 생성을 사용하려면 OPENAI_API_KEY 또는 GEMINI_API_KEY 설정이 필요합니다.';
+                    }
                 }
             } catch (error) {
                 console.warn('도구 상태 조회 실패:', error);
@@ -661,6 +679,130 @@ function setActiveHistoryItem() {
     }
 }
 
+async function consumeChatEventStream(response, onDelta, onMeta, onImageEvent) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('text/event-stream')) {
+        let payload = {};
+        try {
+            payload = await response.json();
+        } catch (_) {
+            // Keep the fallback message below for non-JSON proxy errors.
+        }
+        throw new Error(payload.message || payload.error || '스트리밍 응답을 시작하지 못했습니다.');
+    }
+
+    if (!response.body) {
+        throw new Error('브라우저가 스트리밍 응답을 지원하지 않습니다.');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let finalPayload = null;
+    let streamError = null;
+    let streamMeta = null;
+
+    const processFrame = (frame) => {
+        const data = frame
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trimStart())
+            .join('\n');
+        if (!data) return;
+
+        let payload;
+        try {
+            payload = JSON.parse(data);
+        } catch (error) {
+            console.warn('잘못된 스트리밍 이벤트를 무시했습니다.', error);
+            return;
+        }
+
+        if (payload.type === 'meta') {
+            streamMeta = payload;
+            if (typeof onMeta === 'function') onMeta(payload);
+        } else if (payload.type === 'delta') {
+            if (payload.text) onDelta(String(payload.text));
+        } else if (payload.type === 'image_status' || payload.type === 'image_preview') {
+            if (typeof onImageEvent === 'function') onImageEvent(payload);
+        } else if (payload.type === 'done') {
+            finalPayload = payload;
+        } else if (payload.type === 'error') {
+            streamError = new Error(payload.message || 'AI 응답 생성에 실패했습니다.');
+            streamError.streamMeta = streamMeta;
+        }
+    };
+
+    let terminalEventReceived = false;
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            buffer = buffer.replace(/\r\n/g, '\n');
+
+            let boundary;
+            while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+                const frame = buffer.slice(0, boundary);
+                buffer = buffer.slice(boundary + 2);
+                processFrame(frame);
+                // The server's `done` event is the authoritative end of the
+                // AI turn. Do not keep the composer locked while waiting for
+                // the HTTP stream/socket to close separately.
+                if (streamError || finalPayload) {
+                    terminalEventReceived = true;
+                    break;
+                }
+            }
+            if (terminalEventReceived) break;
+        }
+
+        if (terminalEventReceived) {
+            try {
+                await reader.cancel();
+            } catch (_) {
+                // The stream may already have been closed by the server.
+            }
+        } else {
+            buffer += decoder.decode();
+            if (buffer.trim()) processFrame(buffer);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    if (streamError) throw streamError;
+    if (!finalPayload) {
+        const error = new Error('AI 스트리밍 연결이 예기치 않게 종료되었습니다. 다시 시도해 주세요.');
+        error.streamMeta = streamMeta;
+        throw error;
+    }
+    return finalPayload;
+}
+
+function createStreamingAssistantMessage() {
+    if (!messages) return null;
+    const article = document.createElement('article');
+    article.className = 'message assistant streaming-message';
+
+    const content = document.createElement('div');
+    content.className = 'message-content';
+
+    const text = document.createElement('span');
+    text.className = 'message-text';
+
+    const cursor = document.createElement('span');
+    cursor.className = 'streaming-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+    cursor.textContent = '▍';
+
+    content.append(text, cursor);
+    article.appendChild(content);
+    messages.appendChild(article);
+    messages.scrollTop = messages.scrollHeight;
+    return { article, text, cursor };
+}
+
 async function handleSendMessage(event) {
     if (event) {
         event.preventDefault();
@@ -674,12 +816,20 @@ async function handleSendMessage(event) {
 
     const provider = modelSelect ? modelSelect.value : 'gpt';
     const attachment = selectedFile;
+    const imageGenerationRequest = imageGenerationMode;
+    if (imageGenerationRequest && attachment) {
+        setSyncStatus('이미지 생성 모드에서는 첨부파일 없이 설명을 입력해 주세요.');
+        return;
+    }
 
     isSending = true;
     updateSendButton();
 
     let thinkingIndicator = null;
     let userMessageElement = null;
+    let streamingMessage = null;
+    let streamedThreadId = null;
+    let streamedReply = '';
 
     try {
         let fileData = null;
@@ -691,12 +841,12 @@ async function handleSendMessage(event) {
         const fileToSend = attachment
             ? {
                 name: attachment.name,
-                mime_type: attachment.type,
+                mime_type: getFileMimeType(attachment),
                 data: fileData
             }
             : null;
 
-        const displayMessage = attachment
+        const displayMessage = attachment && !isImageFile(attachment)
             ? `[첨부파일: ${attachment.name}]\n${text}`
             : text;
 
@@ -718,7 +868,7 @@ async function handleSendMessage(event) {
             [],
             attachment ? {
                 name: attachment.name,
-                mime_type: attachment.type,
+                mime_type: getFileMimeType(attachment),
                 size: attachment.size,
                 local_url: localAttachmentUrl,
             } : null
@@ -729,45 +879,75 @@ async function handleSendMessage(event) {
         messageInput.value = '';
         messageInput.style.height = '34px';
         clearSelectedFile();
+        if (imageGenerationRequest) setImageGenerationMode(false);
 
-        thinkingIndicator = addThinkingIndicator();
+        thinkingIndicator = imageGenerationRequest
+            ? addImageGenerationIndicator(provider)
+            : addThinkingIndicator();
 
         const response = await fetch('/api/chat/send', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
             },
+            credentials: 'same-origin',
             body: JSON.stringify({
                 thread_id: currentThreadId,
                 message: text,
                 model: provider,
                 file: fileToSend,
+                image_generation: imageGenerationRequest,
+                stream: true,
                 history: [...priorHistory, currentMessages[currentMessages.length - 1]].slice(-21),
             })
         });
 
-        const data = await response.json();
-
         if (!response.ok) {
-            const failedUserMessage = currentMessages[currentMessages.length - 1];
-            if (data.attachment && failedUserMessage?.role === 'user') {
-                failedUserMessage.attachment = data.attachment;
-                replaceMessageAttachment(userMessageElement, data.attachment);
+            let errorData = {};
+            try {
+                errorData = await response.json();
+            } catch (_) {
+                // The server may return a plain-text error for gateway failures.
             }
-            if (data.thread_id && currentThreadId === null) {
-                currentThreadId = Number(data.thread_id);
-                currentServerVersion = data.document_version || 0;
+            const failedUserMessage = currentMessages[currentMessages.length - 1];
+            if (errorData.attachment && failedUserMessage?.role === 'user') {
+                failedUserMessage.attachment = errorData.attachment;
+                replaceMessageAttachment(userMessageElement, errorData.attachment);
+            }
+            if (errorData.thread_id && currentThreadId === null) {
+                currentThreadId = Number(errorData.thread_id);
+                currentServerVersion = errorData.document_version || 0;
                 await deleteCachedConversation(null);
                 setActiveConversationKey();
                 setActiveHistoryItem();
                 await persistCurrentConversation(true);
             }
             throw new Error(
-                data.message ||
-                data.error ||
-                'API 요청에 실패했습니다.'
+                errorData.message || errorData.error || 'API 요청에 실패했습니다.'
             );
         }
+
+        const data = await consumeChatEventStream(
+            response,
+            (piece) => {
+                if (!streamingMessage) {
+                    removeThinkingIndicator(thinkingIndicator);
+                    thinkingIndicator = null;
+                    streamingMessage = createStreamingAssistantMessage();
+                }
+                if (!streamingMessage) return;
+                streamedReply += piece;
+                renderMessageText(streamingMessage.text, streamedReply, 'assistant');
+                messages.scrollTop = messages.scrollHeight;
+            },
+            (meta) => {
+                streamedThreadId = meta.thread_id || meta.conversation_id || null;
+            },
+            (imageEvent) => {
+                updateImageGenerationIndicator(thinkingIndicator, imageEvent);
+            }
+        );
 
         const previousThreadId = currentThreadId;
         currentThreadId = data.thread_id;
@@ -779,17 +959,24 @@ async function handleSendMessage(event) {
 
         removeThinkingIndicator(thinkingIndicator);
         thinkingIndicator = null;
+        if (streamingMessage?.article?.isConnected) {
+            streamingMessage.article.remove();
+        }
+        streamingMessage = null;
 
+        const generatedAssets = Array.isArray(data.assets) ? data.assets : [];
+        const assistantProvider = imageGenerationRequest && generatedAssets[0]?.provider
+            ? generatedAssets[0].provider
+            : (data.provider || provider);
         addMessage(
             'assistant',
-            stripGeneratedAssetLinks(data.reply, data.assets || []),
-            data.provider || provider,
-            data.assets || [],
+            stripGeneratedAssetLinks(data.reply, generatedAssets),
+            assistantProvider,
+            generatedAssets,
             null,
             Boolean(data.incomplete)
         );
 
-        const generatedAssets = Array.isArray(data.assets) ? data.assets : [];
         currentMessages.push({
             id: createMessageId(),
             role: 'assistant',
@@ -797,7 +984,7 @@ async function handleSendMessage(event) {
                 ? generatedAssets.map((asset) => asset.title).join(' · ')
                 : data.reply,
             ...(generatedAssets.length ? { assets: generatedAssets } : {}),
-            provider: data.provider || provider,
+            provider: assistantProvider,
             model: data.model || '',
             incomplete: Boolean(data.incomplete),
             created_at: new Date().toISOString(),
@@ -810,12 +997,57 @@ async function handleSendMessage(event) {
             replaceMessageAttachment(userMessageElement, data.attachment);
         }
         currentRevision += 1;
-        await persistCurrentConversation(true);
-        scheduleConversationSync();
 
-        await loadChatHistory();
+        // The AI turn is complete at this point. Start local persistence, but
+        // release the composer before ancillary work (usage accounting and
+        // sidebar refresh) so a slow background request cannot block the next
+        // user message.
+        const persistCompletedTurn = persistCurrentConversation(true);
+        scheduleConversationSync();
+        releaseSendLock();
+        await persistCompletedTurn;
+
+        if (Number.isInteger(data.used_tokens) && data.used_tokens > 0) {
+            try {
+                const usageResponse = await fetch('/api/session/usage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ used_tokens: data.used_tokens })
+                });
+                if (!usageResponse.ok) {
+                    console.warn('토큰 사용량 저장 실패:', usageResponse.status);
+                }
+            } catch (usageError) {
+                console.warn('토큰 사용량 저장 실패:', usageError);
+            }
+        }
+
+        void loadChatHistory();
     } catch (error) {
+        // Unlock immediately on failure as well. Error recovery and history
+        // synchronization must not leave the send button disabled.
+        releaseSendLock();
         console.error('채팅 전송 오류:', error);
+
+        if (currentThreadId === null && (streamedThreadId || error.streamMeta?.thread_id)) {
+            currentThreadId = Number(streamedThreadId || error.streamMeta.thread_id);
+            await deleteCachedConversation(null);
+            setActiveConversationKey();
+            setActiveHistoryItem();
+        }
+        if (error.streamMeta?.attachment) {
+            const failedUserMessage = currentMessages[currentMessages.length - 1];
+            if (failedUserMessage?.role === 'user') {
+                failedUserMessage.attachment = error.streamMeta.attachment;
+                replaceMessageAttachment(userMessageElement, error.streamMeta.attachment);
+            }
+        }
+
+        if (streamingMessage?.article?.isConnected) {
+            streamingMessage.article.remove();
+        }
+        streamingMessage = null;
 
         // A failed provider call must not discard the user's buffered turn.
         // For an existing chat, or a new chat whose server ID was returned on
@@ -835,9 +1067,9 @@ async function handleSendMessage(event) {
         );
     } finally {
         removeThinkingIndicator(thinkingIndicator);
-
-        isSending = false;
-        updateSendButton();
+        // Fallback release for every early-return/error path. This is
+        // idempotent because success and catch paths may release earlier.
+        releaseSendLock();
 
         if (messageInput) {
             messageInput.focus();
@@ -866,7 +1098,10 @@ function addMessage(role, text, modelName = '', assets = [], attachment = null, 
     const messageContent = document.createElement('div');
     messageContent.className = 'message-content';
 
-    const content = String(text ?? '');
+    let content = String(text ?? '');
+    if (role === 'user' && isImageAttachment(attachment)) {
+        content = content.replace(/^\[첨부파일:\s*[^\]]+\]\s*/, '').trim();
+    }
     const imageRegex = /!\[.*?\]\((https?:\/\/.*?)\)/g;
     const imageMatches = [...content.matchAll(imageRegex)];
 
@@ -913,7 +1148,7 @@ function addMessage(role, text, modelName = '', assets = [], attachment = null, 
 
             img.src = imgUrl;
         });
-    } else {
+    } else if (content) {
         const messageText = document.createElement('span');
         messageText.className = 'message-text';
         renderMessageText(messageText, content, role);
@@ -1050,19 +1285,59 @@ function addMessage(role, text, modelName = '', assets = [], attachment = null, 
     return message;
 }
 
+function isImageAttachment(attachment) {
+    if (!attachment) return false;
+    const mime = String(attachment.mime_type || '').toLowerCase();
+    const name = String(attachment.name || attachment.title || '').toLowerCase();
+    return mime.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(name);
+}
+
+function attachmentSourceUrl(attachment) {
+    if (!attachment) return '';
+    if (attachment.url || attachment.local_url) return attachment.url || attachment.local_url;
+    if (attachment.id) return `/api/media/${encodeURIComponent(attachment.id)}`;
+    return '';
+}
+
 function appendMessageAttachment(container, attachment) {
     if (!attachment?.name) return;
-    const sourceUrl = attachment.url || attachment.local_url || '';
+    const sourceUrl = attachmentSourceUrl(attachment);
     const item = document.createElement('div');
     item.className = 'message-attachment';
 
-    if (String(attachment.mime_type || '').startsWith('image/') && sourceUrl) {
-        const image = document.createElement('img');
-        image.className = 'message-attachment-image';
-        image.alt = attachment.name;
-        image.loading = 'lazy';
-        image.src = sourceUrl;
-        item.appendChild(image);
+    if (isImageAttachment(attachment)) {
+        item.classList.add('image-attachment-card');
+        if (sourceUrl) {
+            const previewLink = document.createElement('a');
+            previewLink.className = 'message-image-link';
+            previewLink.href = sourceUrl;
+            previewLink.target = '_blank';
+            previewLink.rel = 'noopener noreferrer';
+            previewLink.setAttribute('aria-label', `${attachment.name} 원본 이미지 열기`);
+
+            const image = document.createElement('img');
+            image.className = 'message-attachment-image';
+            image.alt = attachment.name;
+            image.loading = 'lazy';
+            image.src = sourceUrl;
+            previewLink.appendChild(image);
+            item.appendChild(previewLink);
+
+            const caption = document.createElement('a');
+            caption.className = 'message-attachment-name';
+            caption.href = sourceUrl;
+            caption.download = attachment.name;
+            caption.rel = 'noopener';
+            caption.textContent = attachment.name;
+            item.appendChild(caption);
+        } else {
+            const fallback = document.createElement('span');
+            fallback.className = 'message-attachment-name';
+            fallback.textContent = `${attachment.name} · 이미지를 불러올 수 없습니다.`;
+            item.appendChild(fallback);
+        }
+        container.appendChild(item);
+        return;
     }
 
     if (sourceUrl) {
@@ -1107,12 +1382,26 @@ function stripGeneratedAssetLinks(text, assets) {
 }
 
 function appendGeneratedAsset(container, asset) {
-    if (!asset?.url || !String(asset.mime_type || '').startsWith('image/')) return;
-    const image = document.createElement('img');
-    image.alt = asset.title || '생성된 이미지';
-    image.loading = 'lazy';
-    image.src = asset.url;
-    container.appendChild(image);
+    if (!asset?.url) return;
+    if (String(asset.mime_type || '').startsWith('image/')) {
+        appendMessageAttachment(container, {
+            id: asset.id,
+            name: asset.name || `${asset.title || '생성된 이미지'}${String(asset.mime_type).toLowerCase() === 'image/jpeg' ? '.jpg' : String(asset.mime_type).toLowerCase() === 'image/webp' ? '.webp' : '.png'}`,
+            mime_type: asset.mime_type,
+            url: asset.url,
+        });
+        return;
+    }
+
+    const fileCard = document.createElement('div');
+    fileCard.className = 'generated-file-asset';
+    const link = document.createElement('a');
+    link.href = asset.url;
+    link.download = asset.title || asset.name || '생성 파일';
+    link.rel = 'noopener';
+    link.textContent = `📄 ${asset.title || asset.name || '파일 다운로드'}`;
+    fileCard.appendChild(link);
+    container.appendChild(fileCard);
 }
 
 function addThinkingIndicator() {
@@ -1153,9 +1442,157 @@ function addThinkingIndicator() {
     return message;
 }
 
+function addImageGenerationIndicator(provider) {
+    if (!messages) return null;
+
+    removeWelcomeScreen();
+    const oldIndicator = document.getElementById('thinkingMessage');
+    if (oldIndicator) removeThinkingIndicator(oldIndicator);
+
+    const article = document.createElement('article');
+    article.className = 'message assistant thinking-message image-generation-message';
+    article.id = 'thinkingMessage';
+
+    const content = document.createElement('div');
+    content.className = 'message-content';
+
+    const card = document.createElement('section');
+    card.className = 'image-generation-card';
+    card.setAttribute('role', 'status');
+    card.setAttribute('aria-live', 'polite');
+    card.setAttribute('aria-label', 'AI 이미지 생성 진행 상태');
+
+    const header = document.createElement('div');
+    header.className = 'image-generation-header';
+
+    const icon = document.createElement('span');
+    icon.className = 'image-generation-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '✦';
+
+    const headingWrap = document.createElement('div');
+    headingWrap.className = 'image-generation-heading';
+    const heading = document.createElement('strong');
+    heading.className = 'image-generation-title';
+    heading.textContent = '이미지를 만들고 있어요';
+    const providerLabel = document.createElement('span');
+    providerLabel.className = 'image-generation-provider';
+    providerLabel.textContent = ({
+        gpt: 'GPT 이미지 생성',
+        gemini: 'Gemini 이미지 생성',
+        claude: 'Claude 실시간 벡터 드로잉',
+    })[String(provider || '').toLowerCase()] || 'AI 이미지 생성';
+    headingWrap.append(heading, providerLabel);
+    header.append(icon, headingWrap);
+
+    const visual = document.createElement('div');
+    visual.className = `image-generation-visual ${provider === 'claude' ? 'is-live-drawing' : 'is-waiting'}`;
+
+    const shimmer = document.createElement('div');
+    shimmer.className = 'image-generation-placeholder';
+    shimmer.innerHTML = `
+        <span class="image-generation-orbit" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>${provider === 'claude' ? '그림의 첫 요소를 준비하고 있어요' : '이미지 생성 모델이 작업 중입니다'}</strong>
+        <small>${provider === 'claude' ? '완성되는 SVG 도형부터 이 영역에 실시간으로 나타납니다.' : '완료율을 임의로 표시하지 않고, 실제 응답을 기다리는 동안 진행 상태를 안내합니다.'}</small>
+    `;
+
+    const preview = document.createElement('img');
+    preview.className = 'image-generation-live-preview';
+    preview.alt = 'Claude가 실시간으로 생성 중인 벡터 이미지 미리보기';
+    preview.hidden = true;
+
+    visual.append(shimmer, preview);
+
+    const footer = document.createElement('div');
+    footer.className = 'image-generation-footer';
+    const statusWrap = document.createElement('div');
+    statusWrap.className = 'image-generation-status-wrap';
+    const status = document.createElement('strong');
+    status.className = 'image-generation-status';
+    status.textContent = provider === 'claude' ? '실시간 그림 생성 준비 중' : '이미지 생성 요청 준비 중';
+    const detail = document.createElement('span');
+    detail.className = 'image-generation-detail';
+    detail.textContent = provider === 'claude'
+        ? 'Claude가 그림의 벡터 요소를 작성하면 이곳에 순서대로 표시합니다.'
+        : '모델 응답이 도착하면 완성된 이미지를 바로 표시합니다.';
+    statusWrap.append(status, detail);
+
+    const elapsed = document.createElement('span');
+    elapsed.className = 'image-generation-elapsed';
+    elapsed.textContent = '00:00';
+    footer.append(statusWrap, elapsed);
+
+    const track = document.createElement('div');
+    track.className = 'image-generation-track';
+    const movingBar = document.createElement('span');
+    movingBar.className = 'image-generation-track-indicator';
+    track.appendChild(movingBar);
+
+    card.append(header, visual, footer, track);
+    content.appendChild(card);
+    article.appendChild(content);
+    messages.appendChild(article);
+    messages.scrollTop = messages.scrollHeight;
+
+    article.dataset.startedAt = String(Date.now());
+    article.imageGenerationTimer = window.setInterval(() => {
+        if (!article.isConnected) {
+            window.clearInterval(article.imageGenerationTimer);
+            article.imageGenerationTimer = null;
+            return;
+        }
+        const seconds = Math.max(0, Math.floor((Date.now() - Number(article.dataset.startedAt)) / 1000));
+        const minutesText = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const secondsText = String(seconds % 60).padStart(2, '0');
+        elapsed.textContent = `${minutesText}:${secondsText} 경과`;
+    }, 1000);
+
+    return article;
+}
+
+function updateImageGenerationIndicator(indicator, event) {
+    if (!indicator?.isConnected || !event) return;
+
+    if (event.type === 'image_status') {
+        const status = indicator.querySelector('.image-generation-status');
+        const detail = indicator.querySelector('.image-generation-detail');
+        const track = indicator.querySelector('.image-generation-track');
+        const stageLabels = {
+            connecting: '생성 요청 전달 중',
+            generating: '이미지 생성 중',
+            streaming: '실시간 그림 생성 중',
+            saving: '완성된 이미지 저장 중',
+        };
+        if (status) status.textContent = stageLabels[event.stage] || '이미지 생성 중';
+        if (detail && event.detail) detail.textContent = String(event.detail);
+        if (track) track.classList.toggle('is-saving', event.stage === 'saving');
+        return;
+    }
+
+    if (event.type === 'image_preview' && event.format === 'svg-base64' && event.data) {
+        const preview = indicator.querySelector('.image-generation-live-preview');
+        const placeholder = indicator.querySelector('.image-generation-placeholder');
+        const visual = indicator.querySelector('.image-generation-visual');
+        if (!preview) return;
+        preview.src = `data:image/svg+xml;base64,${event.data}`;
+        preview.hidden = false;
+        placeholder?.classList.add('is-replaced');
+        if (visual) visual.classList.add('has-live-preview');
+        const status = indicator.querySelector('.image-generation-status');
+        const detail = indicator.querySelector('.image-generation-detail');
+        if (status) status.textContent = 'Claude가 그림을 실시간으로 그리고 있어요';
+        if (detail) detail.textContent = '완성된 벡터 도형을 받아 현재 미리보기에 차례대로 반영하고 있습니다.';
+        messages.scrollTop = messages.scrollHeight;
+    }
+}
+
 function removeThinkingIndicator(indicator) {
-    if (indicator && indicator.isConnected) {
-        indicator.remove();
+    if (indicator) {
+        if (indicator.imageGenerationTimer) {
+            window.clearInterval(indicator.imageGenerationTimer);
+            indicator.imageGenerationTimer = null;
+        }
+        if (indicator.isConnected) indicator.remove();
     }
 }
 
@@ -1227,12 +1664,20 @@ function connectExampleButtons() {
     });
 }
 
+function releaseSendLock() {
+    if (isSending) {
+        isSending = false;
+    }
+    updateSendButton();
+}
+
 function updateSendButton() {
     if (!messageInput || !sendButton) return;
 
     const isEmpty = messageInput.value.trim() === '' && !selectedFile;
 
     sendButton.disabled = isEmpty || isSending;
+    sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
 }
 
 function updateSelectedModelText() {
@@ -1245,21 +1690,91 @@ function updateSelectedModelText() {
     }
 }
 
-function clearSelectedFile() {
-    selectedFile = null;
+function getFileMimeType(file) {
+    if (!file) return 'application/octet-stream';
+    const browserType = String(file.type || '').split(';', 1)[0].toLowerCase();
+    if (browserType && browserType !== 'application/octet-stream') return browserType;
+    const extension = String(file.name || '').split('.').pop().toLowerCase();
+    const knownTypes = {
+        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+        webp: 'image/webp',
+        pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json',
+        md: 'text/markdown', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        hwp: 'application/x-hwp', hwpx: 'application/vnd.hancom.hwpx',
+    };
+    return knownTypes[extension] || 'application/octet-stream';
+}
 
-    if (fileInput) {
-        fileInput.value = '';
-    }
+function isImageFile(file) {
+    return Boolean(file && getFileMimeType(file).startsWith('image/'));
+}
 
-    if (filePreviewContainer) {
-        filePreviewContainer.style.display = 'none';
+function renderSelectedFilePreview(file) {
+    if (!filePreviewContainer) return;
+    if (selectedFilePreviewUrl) {
+        URL.revokeObjectURL(selectedFilePreviewUrl);
+        selectedFilePreviewUrl = null;
     }
+    filePreviewVisual?.replaceChildren();
+    filePreviewContainer.classList.toggle('has-image', isImageFile(file));
 
     if (fileNameDisplay) {
-        fileNameDisplay.textContent = '';
+        fileNameDisplay.textContent = isImageFile(file) ? file.name : `📎 ${file.name}`;
+    }
+    if (filePreviewMeta) {
+        filePreviewMeta.textContent = `${(file.size / 1024).toFixed(0)} KB`;
     }
 
+    if (isImageFile(file) && filePreviewVisual) {
+        selectedFilePreviewUrl = URL.createObjectURL(file);
+        const image = document.createElement('img');
+        image.className = 'composer-image-thumb';
+        image.alt = `${file.name} 미리보기`;
+        image.src = selectedFilePreviewUrl;
+        filePreviewVisual.appendChild(image);
+        filePreviewVisual.hidden = false;
+    } else if (filePreviewVisual) {
+        filePreviewVisual.hidden = true;
+    }
+
+    filePreviewContainer.style.display = 'flex';
+}
+
+function setImageGenerationMode(enabled) {
+    imageGenerationMode = Boolean(enabled);
+    if (imageGenerationButton) {
+        imageGenerationButton.classList.toggle('active', imageGenerationMode);
+        imageGenerationButton.setAttribute('aria-pressed', String(imageGenerationMode));
+    }
+    if (imageGenerationHint) imageGenerationHint.hidden = !imageGenerationMode;
+    if (messageInput) {
+        messageInput.placeholder = imageGenerationMode
+            ? '어떤 이미지를 만들까요? 원하는 장면과 스타일을 설명해 주세요.'
+            : DEFAULT_MESSAGE_PLACEHOLDER;
+    }
+    updateSendButton();
+    if (imageGenerationMode && messageInput) messageInput.focus();
+}
+
+function clearSelectedFile() {
+    selectedFile = null;
+    if (selectedFilePreviewUrl) {
+        URL.revokeObjectURL(selectedFilePreviewUrl);
+        selectedFilePreviewUrl = null;
+    }
+    if (fileInput) fileInput.value = '';
+    if (filePreviewContainer) {
+        filePreviewContainer.style.display = 'none';
+        filePreviewContainer.classList.remove('has-image');
+    }
+    if (fileNameDisplay) fileNameDisplay.textContent = '';
+    if (filePreviewMeta) filePreviewMeta.textContent = '';
+    if (filePreviewVisual) {
+        filePreviewVisual.replaceChildren();
+        filePreviewVisual.hidden = true;
+    }
     updateSendButton();
 }
 

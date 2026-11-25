@@ -328,11 +328,18 @@ def _get_current_time(timezone):
     return {"timezone": timezone, "datetime": now.isoformat()}
 
 
-def available_tools(file_context=None, provider=None, gemini_api_key=None):
+def available_tools(file_context=None, provider=None, gemini_api_key=None, attachment=None):
     tools = list(BASE_TOOLS)
     from services.image_generation import image_generation_available
-    if image_generation_available(provider, gemini_api_key):
-        tools.append(_tool("generate_image", "이미지 API로 그림을 만들고, 반환한 결과는 제목과 접근 가능한 파일 참조로 저장합니다.", {
+    if provider == "claude":
+        # Claude must create its own vector artwork as SVG with its text model.
+        # Do not expose the OpenAI/Gemini image-generation proxy tool to Claude.
+        tools.append(_tool("create_svg_image", "Claude가 직접 SVG 벡터 그림을 작성하고, 서버가 안전성을 검사해 이미지 파일로 저장합니다. 외부 이미지 생성 API를 호출하지 않습니다.", {
+            "title": {"type": "string", "description": "대화에 표시할 짧은 이미지 제목", "maxLength": 200},
+            "prompt": {"type": "string", "description": "그릴 대상, 장면, 구도, 색상, 스타일에 대한 설명", "maxLength": 12000},
+        }, ["title", "prompt"]))
+    elif image_generation_available(provider, gemini_api_key):
+        tools.append(_tool("generate_image", "이미지 생성 API로 그림을 만들고, 결과를 대화에 저장합니다.", {
             "title": {"type": "string", "description": "대화 목록과 검색에 사용할 짧은 이미지 제목", "maxLength": 240},
             "prompt": {"type": "string", "description": "이미지 생성 지시문", "maxLength": 12000},
         }, ["title", "prompt"]))
@@ -340,6 +347,31 @@ def available_tools(file_context=None, provider=None, gemini_api_key=None):
         tools.append(_tool("search_attached_file", "현재 첨부한 파일에서 질문과 관련된 텍스트를 찾아 반환합니다.", {
             "query": {"type": "string"},
         }, ["query"]))
+
+    # Documents are created and edited by vetted server-side format handlers.
+    # The model never receives filesystem access or arbitrary code execution.
+    tools.append(_tool("create_document_file", "사용자가 PDF, 엑셀, Word, 한글(HWPX), TXT 등의 파일 생성을 요청하면 이 도구로 실제 다운로드 파일을 만듭니다. 생성 성공 전에는 파일이 만들어졌다고 말하지 마세요.", {
+        "filename": {"type": "string", "maxLength": 180},
+        "format": {"type": "string", "enum": ["txt", "md", "csv", "json", "pdf", "docx", "xlsx", "hwpx"]},
+        "content": {"type": "string", "maxLength": 250000, "description": "문서 본문. XLSX는 {\"sheets\":[{\"name\":\"매출\",\"headers\":[...],\"rows\":[[...], ...]}]} JSON 문자열 또는 CSV/TSV 텍스트."},
+    }, ["filename", "format", "content"]))
+
+    attachment_extension = os.path.splitext(str((attachment or {}).get("name") or ""))[1].lower()
+    if attachment and attachment.get("bytes") and attachment_extension in {".pdf", ".txt", ".md", ".csv", ".json", ".docx", ".xlsx", ".hwp", ".hwpx"}:
+        tools.append(_tool("edit_attached_file", "현재 첨부한 원본 파일을 수정한 새 파일로 저장합니다. XLSX는 updates의 셀 변경, append_rows의 행 추가, create_sheets의 새 시트 생성으로 원본 통합문서 구조를 유지합니다. 다른 형식은 content에 수정 완료된 전체 본문을 넣어 새 파일로 재작성합니다. 원본은 덮어쓰지 않습니다.", {
+            "output_filename": {"type": "string", "maxLength": 180},
+            "instructions": {"type": "string", "maxLength": 4000},
+            "content": {"type": "string", "maxLength": 250000, "description": "XLSX 셀 수정이면 비워도 됩니다. PDF/DOCX/HWPX/TXT/CSV/JSON 등은 수정된 문서 전체 본문을 넣습니다."},
+            "updates": {"type": "array", "maxItems": 500, "items": {"type": "object", "properties": {
+                "sheet": {"type": "string"}, "cell": {"type": "string"}, "value": {"type": "string"}
+            }, "required": ["sheet", "cell", "value"], "additionalProperties": False}},
+            "append_rows": {"type": "array", "maxItems": 100, "items": {"type": "object", "properties": {
+                "sheet": {"type": "string"}, "values": {"type": "array", "items": {"type": "string"}, "maxItems": 250}
+            }, "required": ["sheet", "values"], "additionalProperties": False}},
+            "create_sheets": {"type": "array", "maxItems": 20, "items": {"type": "object", "properties": {
+                "name": {"type": "string"}, "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "maxItems": 250}, "maxItems": 100000}
+            }, "required": ["name", "rows"], "additionalProperties": False}},
+        }, ["output_filename", "instructions"]))
     return tools
 
 
@@ -368,6 +400,46 @@ def execute_tool(name, arguments, context):
             asset = generate_image_asset(arguments["prompt"], arguments.get("title", "생성 이미지"), context)
             context.setdefault("generated_assets", []).append(asset)
             result = {"title": asset["title"], "url": asset["url"], "mime_type": asset["mime_type"]}
+        elif name == "create_svg_image":
+            if len(context.get("generated_assets", [])) >= 3:
+                raise ValueError("한 번의 답변에서 생성할 수 있는 이미지는 최대 3개입니다.")
+            from services.claude_svg import generate_claude_svg_asset
+            asset = generate_claude_svg_asset(
+                arguments["prompt"], arguments.get("title", "Claude 벡터 이미지"), context
+            )
+            context.setdefault("generated_assets", []).append(asset)
+            context["extra_usage_tokens"] = int(context.get("extra_usage_tokens", 0) or 0) + int(asset.get("used_tokens", 0) or 0)
+            result = {
+                "created": True, "title": asset["title"], "url": asset["url"],
+                "mime_type": asset["mime_type"], "format": "SVG",
+                "message": "Claude가 직접 작성한 SVG 벡터 이미지를 저장했습니다.",
+            }
+        elif name == "create_document_file":
+            if len(context.get("generated_assets", [])) >= 5:
+                raise ValueError("한 번의 답변에서 생성할 수 있는 파일은 최대 5개입니다.")
+            conversation_id = context.get("conversation_id")
+            user_id = context.get("user_id")
+            if not conversation_id or not user_id:
+                raise ValueError("로그인한 대화에서만 파일을 생성할 수 있습니다.")
+            from services.document_files import create_file_asset
+            asset = create_file_asset(
+                conversation_id, user_id, arguments["filename"], arguments["format"],
+                arguments["content"], context,
+            )
+            result = {"created": True, "file": asset, "message": "파일을 생성했습니다. 사용자에게 다운로드 링크를 안내하세요."}
+        elif name == "edit_attached_file":
+            if len(context.get("generated_assets", [])) >= 5:
+                raise ValueError("한 번의 답변에서 생성할 수 있는 파일은 최대 5개입니다.")
+            from services.document_files import edit_attached_file_asset
+            asset = edit_attached_file_asset(
+                context,
+                arguments.get("output_filename") or "수정된 파일",
+                arguments.get("content", ""),
+                arguments.get("updates"),
+                arguments.get("append_rows"),
+                arguments.get("create_sheets"),
+            )
+            result = {"created": True, "file": asset, "message": "수정본 파일을 저장했습니다. 원본은 그대로 유지됩니다."}
         elif name == "search_attached_file":
             text = context.get("file_text", "")
             terms = [part for part in arguments["query"].split() if len(part) > 1]
@@ -377,24 +449,28 @@ def execute_tool(name, arguments, context):
             return {"error": f"등록되지 않은 도구입니다: {name}"}
         return result
     except Exception as error:
-        if name == "generate_image":
-            logger.exception("이미지 생성 도구 실행 실패")
+        if name in {"generate_image", "create_svg_image"}:
+            logger.exception("이미지 생성 도구 실행 실패 (%s)", name)
         return {"error": str(error)[:500]}
 
 
-def tool_capability_status():
+def tool_capability_status(gemini_api_key=None):
     """Introspection for settings/admin diagnostics; never grants permissions."""
     from services.image_generation import image_generation_available
     return {
         "web_search": bool(os.getenv("TAVILY_API_KEY")),
         "weather_time_currency_calculator": True,
         "file_analysis": True,
+        "document_generation": True,
+        "document_editing": True,
         "conversation_semantic_search": bool(os.getenv("EMBEDDING_API_KEY") or os.getenv("OPENAI_API_KEY")),
-        "image_generation": (
-            image_generation_available("gpt")
-            or image_generation_available("gemini")
-            or image_generation_available("claude")
+        # Claude has its own SVG-vector path and does not require another
+        # provider's image key. GPT/Gemini use their configured image APIs.
+        "image_generation": bool(os.getenv("ANTHROPIC_API_KEY")) or (
+            image_generation_available("gpt", gemini_api_key)
+            or image_generation_available("gemini", gemini_api_key)
         ),
+        "claude_svg_generation": bool(os.getenv("ANTHROPIC_API_KEY")),
         "maps": bool(os.getenv("GOOGLE_MAPS_API_KEY")),
         "code_execution": False,
         "speech_stt_tts": bool(os.getenv("OPENAI_API_KEY")),

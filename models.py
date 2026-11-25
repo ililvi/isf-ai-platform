@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from extensions import db
@@ -20,6 +21,8 @@ class User(db.Model):
     password = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     google_sub = db.Column(db.String(255), unique=True, nullable=True)
+    # Administrator access is stored in the database; new users default to ordinary accounts.
+    is_admin = db.Column(db.Boolean, nullable=False, default=False, server_default=text("false"))
 
     conversations = db.relationship(
         "Conversation",
