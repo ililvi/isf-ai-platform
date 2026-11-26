@@ -1,11 +1,20 @@
 from flask import Blueprint, render_template, session, redirect, url_for
 
+from extensions import db
+from models import User
+
 bp = Blueprint("pages", __name__)
 
 @bp.route("/")
 def index():
-    if not session.get('user_id'):
+    user_id = session.get('user_id')
+    if not user_id:
         return redirect(url_for('pages.login_page'))
+
+    user = db.session.get(User, user_id)
+    if user and user.is_admin:
+        return redirect(url_for('admin.admin_page'))
+
     return render_template("index.html")
 
 

@@ -19,6 +19,8 @@ OFFICE_MIME_TYPES = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".hwp": "application/x-hwp",
+    ".hwpx": "application/vnd.hancom.hwpx",
 }
 EXTENSION_MIME_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
@@ -78,44 +80,40 @@ def _office_xml_text(raw, suffix):
             return "\n".join(slides)[:MAX_EXTRACTED_CHARS]
 
         if suffix == ".xlsx":
-            shared_strings = []
-            if "xl/sharedStrings.xml" in archive.namelist():
-                root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
-                shared_strings = [
-                    "".join(node.text or "" for node in item.iter(f"{{{main_ns}}}t"))
-                    for item in root.iter(f"{{{main_ns}}}si")
-                ]
-            sheet_names = [
-                name for name in archive.namelist()
-                if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
-            ]
-            sheet_names.sort(key=lambda name: int(re.search(r"sheet(\d+)", name).group(1)))
+            from openpyxl import load_workbook
+            # Bound decompressed archive size and worksheet dimensions before iterating.
+            with zipfile.ZipFile(io.BytesIO(raw)) as workbook_archive:
+                if sum(item.file_size for item in workbook_archive.infolist()) > MAX_ARCHIVE_BYTES:
+                    raise ValueError("압축 해제 후 파일 크기가 허용 한도(50MB)를 초과합니다.")
+            workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=False)
             rows = []
             text_size = 0
-            for name in sheet_names:
-                root = ET.fromstring(archive.read(name))
-                for row in root.iter(f"{{{main_ns}}}row"):
-                    values = []
-                    for cell in row.findall(f"{{{main_ns}}}c"):
-                        value = cell.find(f"{{{main_ns}}}v")
-                        if cell.attrib.get("t") == "inlineStr":
-                            cell_value = "".join(node.text or "" for node in cell.iter(f"{{{main_ns}}}t"))
-                        elif value is None or value.text is None:
-                            cell_value = ""
-                        elif cell.attrib.get("t") == "s":
-                            try:
-                                cell_value = shared_strings[int(value.text)]
-                            except (ValueError, IndexError):
-                                cell_value = value.text
-                        else:
-                            cell_value = value.text
-                        values.append(cell_value)
-                    row_text = "\t".join(values)
-                    rows.append(row_text)
-                    text_size += len(row_text)
-                    if text_size >= MAX_EXTRACTED_CHARS:
-                        return "\n".join(rows)[:MAX_EXTRACTED_CHARS]
-            return "\n".join(rows)[:MAX_EXTRACTED_CHARS]
+            try:
+                for sheet in workbook.worksheets:
+                    max_row = min(sheet.max_row or 0, 20_000)
+                    max_column = min(sheet.max_column or 0, 100)
+                    rows.append(f"[시트: {sheet.title} | 행 {sheet.max_row}, 열 {sheet.max_column}]")
+                    if max_row and max_column:
+                        for row in sheet.iter_rows(max_row=max_row, max_col=max_column):
+                            populated = []
+                            for cell in row:
+                                if cell.value is None:
+                                    continue
+                                value = str(cell.value)
+                                if len(value) > 1500:
+                                    value = value[:1500] + "…"
+                                populated.append(f"{cell.coordinate}={value}")
+                            if populated:
+                                row_text = " | ".join(populated)
+                                rows.append(row_text)
+                                text_size += len(row_text)
+                                if text_size >= MAX_EXTRACTED_CHARS:
+                                    return "\n".join(rows)[:MAX_EXTRACTED_CHARS]
+                if any((sheet.max_row or 0) > 20_000 or (sheet.max_column or 0) > 100 for sheet in workbook.worksheets):
+                    rows.append("[참고: 파일이 크거나 범위가 넓어 시트당 최대 20,000행·100열까지만 읽었습니다.]")
+                return "\n".join(rows)[:MAX_EXTRACTED_CHARS]
+            finally:
+                workbook.close()
 
     raise ValueError("지원하지 않는 Office 문서 형식입니다.")
 
@@ -129,9 +127,12 @@ def prepare_attachment(file_info):
     name = str(file_info.get("name") or "첨부파일")[:255]
     extension = os.path.splitext(name)[1].lower()
     mime_type = str(file_info.get("mime_type") or "application/octet-stream").split(";", 1)[0].lower()
+    # Browser/drag-and-drop clients sometimes omit File.type. Trust a known
+    # filename extension in that case so image previews and model routing do
+    # not depend on client MIME metadata being present.
     if extension in OFFICE_MIME_TYPES:
         mime_type = OFFICE_MIME_TYPES[extension]
-    elif mime_type == "application/octet-stream" and extension in EXTENSION_MIME_TYPES:
+    elif extension in EXTENSION_MIME_TYPES and mime_type in {"", "application/octet-stream"}:
         mime_type = EXTENSION_MIME_TYPES[extension]
     if not isinstance(data_url, str) or not data_url:
         return {"name": str(file_info.get("name") or "첨부파일"), "mime_type": mime_type, "bytes": b"", "text": ""}
@@ -158,7 +159,10 @@ def prepare_attachment(file_info):
         text = "\n".join((page.extract_text() or "") for page in reader.pages[:50])[:MAX_EXTRACTED_CHARS]
         mime_type = "application/pdf"
     elif mime_type in TEXT_MIME_TYPES or re.search(r"\.(txt|md|csv|json|xml)$", name, re.I):
-        decoded_text = raw.decode("utf-8-sig", errors="replace")
+        try:
+            decoded_text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            decoded_text = raw.decode("cp949", errors="replace") if name.lower().endswith(".csv") else raw.decode("utf-8", errors="replace")
         text = decoded_text[:MAX_EXTRACTED_CHARS]
         if mime_type == "text/csv" or name.lower().endswith(".csv"):
             try:
@@ -194,11 +198,34 @@ def prepare_attachment(file_info):
                 text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)[:MAX_EXTRACTED_CHARS]
             except json.JSONDecodeError:
                 pass
-    elif extension in OFFICE_MIME_TYPES:
+    elif extension in {".docx", ".xlsx", ".pptx"}:
         try:
             text = _office_xml_text(raw, extension)
-        except (zipfile.BadZipFile, KeyError, ET.ParseError, RuntimeError, OSError) as error:
+        except (zipfile.BadZipFile, KeyError, ET.ParseError, RuntimeError, OSError, ValueError) as error:
             raise ValueError("Office 문서가 손상됐거나 올바른 형식이 아닙니다.") from error
+        except Exception as error:
+            raise ValueError("Office 문서의 구조를 읽지 못했습니다. 파일 형식과 손상 여부를 확인해 주세요.") from error
+    elif extension in {".hwp", ".hwpx"}:
+        import tempfile
+        try:
+            from hwpx import HwpxDocument
+        except ImportError as error:
+            raise RuntimeError("한글 파일을 읽으려면 python-hwpx 패키지가 필요합니다. requirements.txt 설치 후 다시 실행해 주세요.") from error
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=extension, delete=False) as temp_file:
+                temp_file.write(raw)
+                temp_path = temp_file.name
+            document = HwpxDocument.open(temp_path)
+            text = document.text.plain()[:MAX_EXTRACTED_CHARS]
+        except Exception as error:
+            raise ValueError("한글 문서를 읽지 못했습니다. 암호화·손상 여부와 HWP 버전을 확인해 주세요.") from error
+        finally:
+            if temp_path:
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
     elif mime_type.startswith("audio/"):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
@@ -212,7 +239,7 @@ def prepare_attachment(file_info):
     elif mime_type.startswith("image/"):
         pass
     else:
-        raise ValueError("현재 지원하는 첨부파일은 이미지, PDF, TXT, CSV, JSON, XML, Markdown, DOCX, XLSX, PPTX, 음성입니다.")
+        raise ValueError("지원 형식은 이미지, PDF, TXT, CSV, JSON, XML, Markdown, DOCX, XLSX, PPTX, HWP, HWPX, 음성입니다.")
     text = text[:MAX_EXTRACTED_CHARS]
     return {"name": name, "mime_type": mime_type, "bytes": raw, "base64": encoded,
             "data_url": data_url, "text": text}

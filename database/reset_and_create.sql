@@ -23,7 +23,8 @@ CREATE TABLE public.users (
     email       VARCHAR(120) NOT NULL UNIQUE,
     password    VARCHAR(255),
     created_at  TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    google_sub  VARCHAR(255) UNIQUE
+    google_sub  VARCHAR(255) UNIQUE,
+    is_admin    BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE public.conversations (

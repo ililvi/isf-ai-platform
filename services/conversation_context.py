@@ -1,7 +1,7 @@
 """Build a compact prompt from messages stored in the JSONB conversation document."""
 
-RECENT_MESSAGE_LIMIT = 20
-MAX_HISTORY_CHARS = 28_000
+RECENT_MESSAGE_LIMIT = 10
+MAX_HISTORY_CHARS = 12_000
 MAX_TURN_CHARS = 20_000
 
 
@@ -36,34 +36,23 @@ def build_chat_context(messages, new_message):
     lines.append(f"사용자: {new_message[-MAX_TURN_CHARS:]}")
     return "\n".join(lines)
 
-def build_memory_context(past_conversations, max_chars=12000):
+def build_memory_context(past_conversations, max_chars=6000):
     memories = []
     remaining = max_chars
 
-    for index, messages in enumerate(past_conversations, 1):
-        lines = []
-
-        for message in messages:
-            if message.get("role") not in {"user", "assistant"}:
-                continue
-
-            role = "사용자" if message["role"] == "user" else "AI"
-            content = str(message.get("content", "")).strip()
-
-            if content:
-                lines.append(f"{role}: {content}")
-
-        if not lines:
-            continue
-
-        text = f"[과거 대화 {index}]\n" + "\n".join(lines)
-        text = text[:remaining]
-
-        if text:
-            memories.append(text)
-            remaining -= len(text)
-
-        if remaining <= 0:
+    for index, chunk in enumerate(past_conversations, 1):
+        if not chunk or remaining <= 0:
             break
 
-    return "\n\n".join(memories)
+        prefix = f"[Memory {index}]\\n"
+        separator = 2 if memories else 0
+        available = remaining - len(prefix) - separator
+
+        if available <= 0:
+            break
+
+        text = prefix + chunk[:available]
+        memories.append(text)
+        remaining -= len(text) + separator
+
+    return "\\n\\n".join(memories)

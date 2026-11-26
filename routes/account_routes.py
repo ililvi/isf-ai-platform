@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify, session
 from werkzeug.security import generate_password_hash, check_password_hash
+from sqlalchemy import func
 from extensions import db
 from models import User
 
@@ -48,18 +49,38 @@ def check_email():
 @bp.route('/api/login', methods=['POST'])
 def api_login():
     data = request.get_json(silent=True) or {}
-    email = data.get('email')
+    login_id = (data.get('login_id') or data.get('email') or '').strip()
     password = data.get('password')
 
-    user = User.query.filter_by(email=email).first()
+    # 일반 사용자는 기존처럼 이메일로 로그인합니다(대소문자 차이 허용).
+    user = (
+        User.query.filter(func.lower(User.email) == login_id.lower()).first()
+        if login_id else None
+    )
+
+    # 아이디 로그인은 DB에서 관리자 권한이 확인된 계정에만 허용합니다.
+    if user is None and login_id:
+        user = (
+            User.query
+            .filter(
+                func.lower(User.username) == login_id.lower(),
+                User.is_admin.is_(True),
+            )
+            .first()
+        )
 
     if user and user.password and password and check_password_hash(user.password, password):
+        # 이전 계정 세션 정보가 남지 않도록 새 로그인 시 세션을 초기화합니다.
+        session.clear()
         session['user_id'] = user.id
         session['username'] = user.username
         session['email'] = user.email
-        return jsonify({'message': '로그인 성공'}), 200
+        return jsonify({
+            'message': '로그인 성공',
+            'isAdmin': bool(user.is_admin),
+        }), 200
 
-    return jsonify({'message': '이메일 또는 비밀번호가 일치하지 않습니다.'}), 401
+    return jsonify({'message': '아이디(또는 이메일) 또는 비밀번호가 일치하지 않습니다.'}), 401
 
 
 @bp.route('/api/me', methods=['GET'])
@@ -68,11 +89,13 @@ def get_current_user():
     if not user_id:
         return jsonify({'isLoggedIn': False}), 200
 
+    user = db.session.get(User, user_id)
     return jsonify({
-        'isLoggedIn': True,
-        'id': user_id,
-        'username': session.get('username'),
-        'email': session.get('email')
+        'isLoggedIn': bool(user),
+        'id': user.id if user else None,
+        'username': user.username if user else session.get('username'),
+        'email': user.email if user else session.get('email'),
+        'isAdmin': bool(user and user.is_admin),
     }), 200
 
 

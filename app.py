@@ -1,11 +1,14 @@
 
 import os
+
 from dotenv import load_dotenv
 from flask import Flask, request, session, jsonify, send_from_directory
 from sqlalchemy import text
+
 from extensions import db, migrate
 
 load_dotenv()
+
 
 def create_app():
     app = Flask(__name__, template_folder='.', static_folder='static')
@@ -18,8 +21,6 @@ def create_app():
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-    # A 10MB file becomes about 13.4MB after base64 encoding; leave room for
-    # the JSON request and recent chat history around it.
     app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024
 
     db.init_app(app)
@@ -27,19 +28,35 @@ def create_app():
 
     from models import (
         User,
+        Project,
         Conversation,
         ConversationDocument,
         ConversationEmbedding,
         Attachment,
     )
-    from routes import page_routes, account_routes, chat_routes, profile_routes
-    from routes import google_login
+
+    from routes import (
+        page_routes,
+        account_routes,
+        chat_routes,
+        profile_routes,
+        project_routes,
+        google_login,
+        admin_routes,
+    )
 
     # 기존 페이지 및 API 라우트 등록
-    for module in (page_routes, account_routes, chat_routes, profile_routes):
+    for module in (
+        page_routes,
+        account_routes,
+        chat_routes,
+        profile_routes,
+        project_routes,
+        admin_routes,
+    ):
         app.register_blueprint(module.bp)
 
-    # Google 로그인 등록 (한 번만 실행)
+    # Google 로그인 등록
     google_login.init_google_oauth(app)
     app.register_blueprint(google_login.bp)
 
@@ -50,6 +67,7 @@ def create_app():
             path == '/api/chat/send'
             or path == '/api/chats'
             or path.startswith('/api/chats/')
+            or path.startswith('/api/projects')
             or path.startswith('/api/user/')
         )
 
@@ -77,7 +95,6 @@ def create_app():
                 'message': 'PostgreSQL 연결 실패'
             }), 500
 
-        # PWA Service Worker
     @app.get('/service-worker.js')
     def service_worker():
         response = send_from_directory(
@@ -92,6 +109,7 @@ def create_app():
 
 
 app = create_app()
+
 
 if __name__ == '__main__':
     app.run(debug=True)
