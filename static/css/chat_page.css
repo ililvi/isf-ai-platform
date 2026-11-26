@@ -72,6 +72,25 @@ button {
         var(--navy-900)
     );
     border-right: 1px solid rgba(255, 255, 255, 0.06);
+    transition:
+        width 0.22s ease,
+        padding 0.22s ease,
+        border-color 0.22s ease,
+        transform 0.22s ease,
+        visibility 0.22s ease;
+}
+
+.app.sidebar-collapsed .sidebar {
+    width: 0;
+    overflow: hidden;
+    padding-right: 0;
+    padding-left: 0;
+    border-right-width: 0;
+    visibility: hidden;
+}
+
+.sidebar-backdrop {
+    display: none;
 }
 
 .brand {
@@ -442,6 +461,44 @@ button {
     backdrop-filter: blur(12px);
 }
 
+.top-bar-leading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sidebar-toggle-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--navy-700);
+    background: transparent;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.sidebar-toggle-button:hover,
+.sidebar-toggle-button:focus-visible {
+    border-color: var(--navy-200);
+    background: var(--navy-50);
+}
+
+.sidebar-toggle-button:focus-visible {
+    outline: 2px solid var(--navy-400);
+    outline-offset: 2px;
+}
+
+.sidebar-toggle-button svg {
+    width: 20px;
+    height: 20px;
+}
+
 .model-selector {
     position: relative;
     display: flex;
@@ -563,62 +620,6 @@ button {
     margin: 13px 0 0;
     color: var(--text-secondary);
     font-size: 14px;
-}
-
-.example-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 11px;
-    margin-top: 38px;
-}
-
-.example-button {
-    position: relative;
-    min-height: 126px;
-    padding: 17px;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    color: var(--text-primary);
-    background: var(--white);
-    text-align: left;
-    transition:
-        transform 0.15s,
-        border-color 0.15s,
-        box-shadow 0.15s;
-}
-
-.example-button:hover {
-    transform: translateY(-2px);
-    border-color: var(--navy-300);
-    box-shadow: 0 10px 24px rgba(11, 25, 48, 0.09);
-}
-
-.example-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    margin-bottom: 14px;
-    border-radius: 9px;
-    color: var(--navy-700);
-    background: var(--navy-100);
-    font-size: 10px;
-    font-weight: 800;
-}
-
-.example-button strong {
-    display: block;
-    margin-bottom: 5px;
-    color: var(--navy-900);
-    font-size: 13px;
-}
-
-.example-button small {
-    display: block;
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.5;
 }
 
 /* 채팅 메시지 */
@@ -1324,12 +1325,51 @@ button {
 
 @media (max-width: 760px) {
     .sidebar {
+        position: fixed;
+        z-index: 1001;
+        top: 0;
+        left: 0;
+        width: min(var(--sidebar-width), calc(100vw - 48px));
+        height: 100vh;
+        padding: 16px 12px;
+        border-right-width: 1px;
+        box-shadow: 12px 0 32px rgba(7, 18, 38, 0.24);
+        transform: translateX(0);
+        visibility: visible;
+    }
+
+    .app.sidebar-collapsed .sidebar {
+        width: min(var(--sidebar-width), calc(100vw - 48px));
+        padding-right: 12px;
+        padding-left: 12px;
+        border-right-width: 1px;
+        transform: translateX(-100%);
+        visibility: hidden;
+    }
+
+    .sidebar-backdrop {
+        position: fixed;
+        z-index: 1000;
+        inset: 0;
+        display: block;
+        background: rgba(7, 18, 38, 0.42);
+        opacity: 1;
+        transition: opacity 0.22s ease;
+    }
+
+    .sidebar-backdrop[hidden] {
         display: none;
     }
 
     .top-bar {
         height: 58px;
         padding: 0 12px;
+    }
+
+    .sidebar-toggle-button {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
     }
 
     .project-status {
@@ -1346,14 +1386,6 @@ button {
 
     .welcome h1 {
         font-size: 25px;
-    }
-
-    .example-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .example-button {
-        min-height: auto;
     }
 
     .composer-section {

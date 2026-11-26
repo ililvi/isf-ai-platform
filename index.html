@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="여러 생성형 AI 모델을 통합하여 사용하는 ISF AI 플랫폼">
     <title>ISF AI Platform</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat_page.css', v='image-generation-live-progress-20261125') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat_page.css', v='sidebar-toggle-20261126') }}">
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#142b53">
 </head>
 <body>
     <div class="app">
         <!-- 사이드바 -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="appSidebar" aria-hidden="false">
             <div class="brand">
                 <div class="brand-icon">ISF</div>
                 <div class="brand-text">
@@ -96,18 +96,34 @@
             </button>
         </div>
         </aside>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
 
         <!-- 메인 채팅 화면 -->
         <main class="main-content">
             <header class="top-bar">
-                <div class="model-selector">
-                    <span class="model-status"></span>
-                    <select id="modelSelect">
-                        <option value="gpt">GPT (OpenAI)</option>
-                        <option value="claude">Claude (Anthropic)</option>
-                        <option value="gemini">Gemini (Google)</option>
-                    </select>
-                    <span class="model-arrow">⌄</span>
+                <div class="top-bar-leading">
+                    <button
+                        type="button"
+                        class="sidebar-toggle-button"
+                        id="sidebarToggleButton"
+                        aria-label="사이드바 닫기"
+                        aria-controls="appSidebar"
+                        aria-expanded="true"
+                        title="사이드바 열기/닫기"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <path d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+                    <div class="model-selector">
+                        <span class="model-status"></span>
+                        <select id="modelSelect">
+                            <option value="gpt">GPT (OpenAI)</option>
+                            <option value="claude">Claude (Anthropic)</option>
+                            <option value="gemini">Gemini (Google)</option>
+                        </select>
+                        <span class="model-arrow">⌄</span>
+                    </div>
                 </div>
 
                 <div class="project-status">
@@ -122,23 +138,6 @@
                     <h1>무엇을 도와드릴까요?</h1>
                     <p>사용할 AI 모델을 선택하고 질문을 입력해 주세요.</p>
 
-                    <div class="example-grid">
-                        <button type="button" class="example-button" data-message="이 프로젝트의 핵심 기능을 정리해줘">
-                            <span class="example-icon">01</span>
-                            <strong>프로젝트 기능 정리</strong>
-                            <small>현재 프로젝트의 핵심 기능을 정리합니다.</small>
-                        </button>
-                        <button type="button" class="example-button" data-message="현재 대화 내용을 요약해줘">
-                            <span class="example-icon">02</span>
-                            <strong>대화 내용 요약</strong>
-                            <small>지금까지 진행한 대화를 요약합니다.</small>
-                        </button>
-                        <button type="button" class="example-button" data-message="이 대화에 적합한 프로젝트를 추천해줘">
-                            <span class="example-icon">03</span>
-                            <strong>프로젝트 자동 분류</strong>
-                            <small>대화를 분석해 적절한 프로젝트를 추천합니다.</small>
-                        </button>
-                    </div>
                 </div>
             </section>
 
@@ -174,7 +173,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-    <script src="{{ url_for('static', filename='js/chat_page.js', v='image-generation-live-progress-20261125') }}"></script>
+    <script src="{{ url_for('static', filename='js/chat_page.js', v='sidebar-toggle-20261126') }}"></script>
 
     <script>
         if ('serviceWorker' in navigator) {
