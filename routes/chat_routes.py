@@ -290,9 +290,16 @@ def sync_chat_document(conversation_id):
             return jsonify({"message": "첨부파일에서 추출한 텍스트가 허용된 크기를 초과했습니다."}), 413
 
         normalized_messages.append({
+
+            **({"comparison_group_id": str(item["comparison_group_id"])[:100]}
+
+               if item["role"] == "assistant" and item.get("comparison_group_id") else {}),
             "id": str(item.get("id") or ""),
             "role": item["role"],
             "content": content,
+            **({"comparison_selected": item["comparison_selected"]}
+               if isinstance(item.get("comparison_selected"), bool)
+               and item["role"] == "assistant" else {}),
             **({"provider": str(item["provider"])} if item.get("provider") else {}),
             **({"model": str(item["model"])} if item.get("model") else {}),
             **({"created_at": str(item["created_at"])} if item.get("created_at") else {}),
@@ -411,7 +418,10 @@ def sync_chat_document(conversation_id):
         indexed_chunks = index_appended_messages(
             conversation.id,
             next_version,
-            normalized_messages,
+            [
+                item for item in normalized_messages
+                if item.get("comparison_selected") is not False
+            ],
             replace=True,
         )
     except Exception:
@@ -472,12 +482,14 @@ def _stream_ai_response(
     app, conversation_id, conversation_title, project_id, provider,
     history, user_message, attachment, is_new_attachment,
     attachment_text, persisted_attachment, session_snapshot,
-    image_generation_mode=False,
+    image_generation_mode=False, providers=None,
 ):
     """Run the existing provider adapter in a worker and forward text deltas."""
     events = queue.Queue()
+    providers = providers or [provider]
+    multi_model = len(providers) > 1
 
-    def worker():
+    def worker(provider):
         with app.test_request_context("/api/chat/send", method="POST"):
             # Preserve the user's optional Gemini key while isolating Flask's
             # request globals and SQLAlchemy session to this worker thread.
@@ -486,7 +498,7 @@ def _stream_ai_response(
             try:
                 def publish_delta(text):
                     if text:
-                        events.put({"type": "delta", "text": str(text)})
+                        events.put({"type": "delta", "text": str(text), "provider": provider})
 
                 if image_generation_mode:
                     import base64
@@ -568,14 +580,14 @@ def _stream_ai_response(
                 db.session.rollback()
                 cleanup_generated_files(getattr(g, "generated_media_paths", []))
                 events.put({
-                    "type": "error", "message": str(error), "status": 400,
+                    "type": "error", "provider": provider, "message": str(error), "status": 400,
                     "thread_id": conversation_id, "attachment": persisted_attachment,
                 })
             except RuntimeError as error:
                 db.session.rollback()
                 cleanup_generated_files(getattr(g, "generated_media_paths", []))
                 events.put({
-                    "type": "error", "message": str(error), "status": 503,
+                    "type": "error", "provider": provider, "message": str(error), "status": 503,
                     "thread_id": conversation_id, "attachment": persisted_attachment,
                 })
             except Exception:
@@ -583,7 +595,7 @@ def _stream_ai_response(
                 cleanup_generated_files(getattr(g, "generated_media_paths", []))
                 current_app.logger.exception("스트리밍 AI 응답 오류 (%s)", provider)
                 events.put({
-                    "type": "error",
+                    "type": "error", "provider": provider,
                     "message": f"{provider.upper()} 응답 생성 또는 대화 저장 중 오류가 발생했습니다.",
                     "status": 500,
                     "thread_id": conversation_id,
@@ -593,12 +605,14 @@ def _stream_ai_response(
                 db.session.remove()
                 events.put(None)
 
-    thread = threading.Thread(
-        target=worker,
-        name=f"chat-stream-{conversation_id}",
-        daemon=True,
-    )
-    thread.start()
+    for selected_provider in providers:
+        thread = threading.Thread(
+            target=worker,
+            args=(selected_provider,),
+            name=f"chat-stream-{conversation_id}-{selected_provider}",
+            daemon=True,
+        )
+        thread.start()
 
     @stream_with_context
     def event_stream():
@@ -611,7 +625,11 @@ def _stream_ai_response(
             "provider": provider,
             "attachment": persisted_attachment,
         })
-        while True:
+        remaining = len(providers)
+        results = []
+        total_tokens = 0
+
+        while remaining:
             try:
                 item = events.get(timeout=15)
             except queue.Empty:
@@ -619,8 +637,40 @@ def _stream_ai_response(
                 yield ": keep-alive\n\n"
                 continue
             if item is None:
-                break
-            yield _sse_message(item)
+                remaining -= 1
+                continue
+
+            if multi_model and item["type"] in ("done", "error"):
+                result = dict(item)
+
+                if item["type"] == "done":
+                    total_tokens += int(item.get("used_tokens", 0) or 0)
+                    result["type"] = "model_done"
+                else:
+                    result["type"] = "model_error"
+
+                results.append(result)
+                yield _sse_message(result)
+            else:
+                yield _sse_message(item)
+
+        if multi_model:
+            yield _sse_message({
+                "type": "done",
+                "thread_id": conversation_id,
+                "conversation_id": conversation_id,
+                "title": conversation_title,
+                "project_id": project_id,
+                "results": results,
+                "used_tokens": total_tokens,
+                "document_version": max(
+                    (result.get("document_version", 0) for result in results),
+                    default=0,
+                ),
+                "attachment": persisted_attachment,
+                "attachment_name": attachment.get("name") if attachment and is_new_attachment else None,
+                "attachment_text": attachment_text if is_new_attachment else "",
+            })
 
     response = Response(event_stream(), mimetype="text/event-stream")
     response.headers["Cache-Control"] = "no-cache, no-transform"
@@ -652,6 +702,25 @@ def send_chat_message():
     conversation_id = data.get("conversation_id", data.get("thread_id"))
     user_message = (data.get("message") or "").strip()
     provider = normalize_provider(data.get("model", "gpt"))
+    requested_models = data.get("models", [provider])
+
+    if not isinstance(requested_models, list) or not requested_models:
+        return jsonify({"message": "Select at least one AI model."}), 400
+
+    if any(
+        not isinstance(model, str) or model not in ("gpt", "claude", "gemini")
+        for model in requested_models
+    ):
+        return jsonify({"message": "Invalid AI model."}), 400
+
+    providers = list(dict.fromkeys(requested_models))
+    provider = providers[0]
+
+    if len(providers) > 1 and (
+        data.get("image_generation") is True
+        or data.get("stream") is not True
+    ):
+        return jsonify({"message": "Multi-model requests require text streaming."}), 400
     file_info = data.get("file")
     image_generation_mode = data.get("image_generation") is True
 
@@ -736,7 +805,10 @@ def send_chat_message():
             previous_messages = stored_messages
 
         attachment_history = [*stored_messages, *previous_messages]
-        previous_messages = compact_history(previous_messages)
+        previous_messages = compact_history([
+            item for item in previous_messages
+            if item.get("comparison_selected") is not False
+        ])
 
         past_conversations = search_past_conversations(
             user_id,
@@ -827,6 +899,7 @@ def send_chat_message():
                 persisted_attachment,
                 dict(session),
                 image_generation_mode,
+                providers=providers,
             )
 
         if image_generation_mode:

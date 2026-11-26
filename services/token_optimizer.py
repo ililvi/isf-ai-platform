@@ -6,6 +6,12 @@ def get_output_budget(message, attachment=None):
         "\uC124\uACC4", "\uAD6C\uD604",
         "\uBCF4\uACE0\uC11C", "\uC804\uCCB4",
         "code", "analysis", "architecture",
+        "\uBC30\uD3EC", "\uC608\uC81C",
+        "\uD504\uB85C\uADF8\uB798\uBC0D",
+        "\uB9AC\uD329\uD1A0\uB9C1",
+        "\uB514\uBC84\uAE45",
+        "deploy", "implementation", "programming",
+        "refactor", "debug",
     )
 
     detail_words = (

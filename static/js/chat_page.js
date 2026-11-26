@@ -111,7 +111,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    connectExampleButtons();
     updateSelectedModelText();
     updateSendButton();
 
@@ -600,16 +599,7 @@ async function loadChatThread(threadId) {
         messages.innerHTML = '';
 
         if (currentMessages.length > 0) {
-            currentMessages.forEach((msg) => {
-                addMessage(
-                    msg.role,
-                    msg.content,
-                    msg.role === 'assistant' ? msg.provider : '',
-                    msg.assets || [],
-                    msg.attachment || (msg.attachment_name ? { name: msg.attachment_name } : null),
-                    Boolean(msg.incomplete)
-                );
-            });
+            renderSavedMessages();
         } else {
             createWelcomeScreen();
         }
@@ -722,7 +712,7 @@ async function consumeChatEventStream(response, onDelta, onMeta, onImageEvent) {
             streamMeta = payload;
             if (typeof onMeta === 'function') onMeta(payload);
         } else if (payload.type === 'delta') {
-            if (payload.text) onDelta(String(payload.text));
+            if (payload.text) onDelta(String(payload.text), payload.provider);
         } else if (payload.type === 'image_status' || payload.type === 'image_preview') {
             if (typeof onImageEvent === 'function') onImageEvent(payload);
         } else if (payload.type === 'done') {
@@ -817,6 +807,12 @@ async function handleSendMessage(event) {
     const provider = modelSelect ? modelSelect.value : 'gpt';
     const attachment = selectedFile;
     const imageGenerationRequest = imageGenerationMode;
+    const providers = imageGenerationRequest
+        ? [provider]
+        : [...selectedProviders];
+    const comparisonMode = providers.length > 1;
+    const comparisonStreams = new Map();
+    let comparisonGrid = null;
     if (imageGenerationRequest && attachment) {
         setSyncStatus('이미지 생성 모드에서는 첨부파일 없이 설명을 입력해 주세요.');
         return;
@@ -850,7 +846,7 @@ async function handleSendMessage(event) {
             ? `[첨부파일: ${attachment.name}]\n${text}`
             : text;
 
-        const priorHistory = currentMessages.slice();
+        const priorHistory = currentMessages.filter(item => item.comparison_selected !== false);
         let localAttachmentUrl = null;
         if (attachment) localAttachmentUrl = URL.createObjectURL(attachment);
         currentMessages.push({
@@ -896,6 +892,7 @@ async function handleSendMessage(event) {
                 thread_id: currentThreadId,
                 message: text,
                 model: provider,
+                models: providers,
                 file: fileToSend,
                 image_generation: imageGenerationRequest,
                 stream: true,
@@ -930,7 +927,49 @@ async function handleSendMessage(event) {
 
         const data = await consumeChatEventStream(
             response,
-            (piece) => {
+            (piece, responseProvider) => {
+                if (comparisonMode) {
+                    removeThinkingIndicator(thinkingIndicator);
+                    thinkingIndicator = null;
+
+                    if (!comparisonGrid) {
+                        comparisonGrid = document.createElement('div');
+                        comparisonGrid.className = 'comparison-grid';
+                        comparisonGrid.style.setProperty('--model-count', providers.length);
+                        messages.appendChild(comparisonGrid);
+
+                        providers.forEach(name => {
+                            const card = document.createElement('article');
+                            card.className = 'comparison-card';
+
+                            const heading = document.createElement('strong');
+                            heading.className = 'comparison-heading';
+                            heading.textContent = name.toUpperCase();
+
+                            const body = document.createElement('div');
+                            body.className = 'message-text';
+                            body.textContent = '답변 생성 중...';
+
+                            card.append(heading, body);
+                            comparisonGrid.appendChild(card);
+
+                            comparisonStreams.set(name, {
+                                card,
+                                body,
+                                reply: ''
+                            });
+                        });
+                    }
+
+                    const stream = comparisonStreams.get(responseProvider);
+                    if (stream) {
+                        stream.reply += piece;
+                        renderMessageText(stream.body, stream.reply, 'assistant');
+                    }
+
+                    messages.scrollTop = messages.scrollHeight;
+                    return;
+                }
                 if (!streamingMessage) {
                     removeThinkingIndicator(thinkingIndicator);
                     thinkingIndicator = null;
@@ -964,6 +1003,65 @@ async function handleSendMessage(event) {
         }
         streamingMessage = null;
 
+        const sentUserMessage = currentMessages[currentMessages.length - 1];
+
+        if (comparisonMode && Array.isArray(data.results)) {
+            comparisonGrid?.remove();
+
+            const grid = document.createElement('div');
+            grid.className = 'comparison-grid';
+            grid.style.setProperty('--model-count', providers.length);
+            messages.appendChild(grid);
+
+            providers.forEach(name => {
+                const result = data.results.find(item => item.provider === name);
+
+                const card = document.createElement('article');
+                card.className = 'comparison-card';
+
+                const heading = document.createElement('strong');
+                heading.className = 'comparison-heading';
+                heading.textContent = name.toUpperCase();
+
+                const body = document.createElement('div');
+                body.className = 'message-text';
+
+                card.append(heading, body);
+                grid.appendChild(card);
+
+                if (!result || result.type === 'model_error') {
+                    body.textContent = result?.message || '응답 생성 실패';
+                    return;
+                }
+
+                renderMessageText(body, result.reply || '', 'assistant');
+
+                const selectButton = document.createElement('button');
+                selectButton.type = 'button';
+                selectButton.className = 'comparison-select-button';
+                selectButton.textContent = '이 답변으로 계속하기';
+
+                selectButton.addEventListener('click', () => {
+                    selectComparisonAnswer(grid, card, name, sentUserMessage.id);
+                });
+
+                card.appendChild(selectButton);
+
+                currentMessages.push({
+                    id: createMessageId(),
+                    role: 'assistant',
+                    content: result.reply || '',
+                    comparison_group_id: sentUserMessage.id,
+                    comparison_selected: null,
+                    provider: name,
+                    model: result.model || '',
+                    incomplete: Boolean(result.incomplete),
+                    ...(result.assets?.length ? { assets: result.assets } : {}),
+                    created_at: new Date().toISOString()
+                });
+            });
+        } else {
+
         const generatedAssets = Array.isArray(data.assets) ? data.assets : [];
         const assistantProvider = imageGenerationRequest && generatedAssets[0]?.provider
             ? generatedAssets[0].provider
@@ -989,7 +1087,9 @@ async function handleSendMessage(event) {
             incomplete: Boolean(data.incomplete),
             created_at: new Date().toISOString(),
         });
-        const sentUserMessage = currentMessages[currentMessages.length - 2];
+
+        }
+
         if (data.attachment_name) sentUserMessage.attachment_name = data.attachment_name;
         if (data.attachment_text) sentUserMessage.attachment_text = data.attachment_text;
         if (data.attachment) {
@@ -1028,6 +1128,7 @@ async function handleSendMessage(event) {
         // Unlock immediately on failure as well. Error recovery and history
         // synchronization must not leave the send button disabled.
         releaseSendLock();
+        comparisonGrid?.remove();
         console.error('채팅 전송 오류:', error);
 
         if (currentThreadId === null && (streamedThreadId || error.streamMeta?.thread_id)) {
@@ -1613,56 +1714,11 @@ function createWelcomeScreen() {
             <h1>무엇을 도와드릴까요?</h1>
             <p>사용할 AI 모델을 선택하고 질문을 입력해 주세요.</p>
 
-            <div class="example-grid">
-                <button
-                    type="button"
-                    class="example-button"
-                    data-message="이 프로젝트의 핵심 기능을 정리해줘"
-                >
-                    <span class="example-icon">01</span>
-                    <strong>프로젝트 기능 정리</strong>
-                    <small>현재 프로젝트의 핵심 기능을 정리합니다.</small>
-                </button>
-
-                <button
-                    type="button"
-                    class="example-button"
-                    data-message="현재 대화 내용을 요약해줘"
-                >
-                    <span class="example-icon">02</span>
-                    <strong>대화 내용 요약</strong>
-                    <small>지금까지 진행한 대화를 요약합니다.</small>
-                </button>
-
-                <button
-                    type="button"
-                    class="example-button"
-                    data-message="이 대화에 적합한 프로젝트를 추천해줘"
-                >
-                    <span class="example-icon">03</span>
-                    <strong>프로젝트 자동 분류</strong>
-                    <small>대화를 분석해 적절한 프로젝트를 추천합니다.</small>
-                </button>
-            </div>
         </div>
     `;
 
-    connectExampleButtons();
 }
 
-function connectExampleButtons() {
-    const exampleButtons = document.querySelectorAll('.example-button');
-
-    exampleButtons.forEach((button) => {
-        button.addEventListener('click', () => {
-            if (!messageInput) return;
-
-            messageInput.value = button.dataset.message || '';
-            messageInput.dispatchEvent(new Event('input'));
-            messageInput.focus();
-        });
-    });
-}
 
 function releaseSendLock() {
     if (isSending) {
@@ -1903,13 +1959,7 @@ async function restoreActiveConversation() {
         currentServerVersion = record.serverVersion || 0;
         currentRevision = record.revision || 0;
         messages.innerHTML = '';
-        currentMessages.forEach((msg) => addMessage(
-            msg.role,
-            msg.content,
-            msg.role === 'assistant' ? msg.provider : '',
-            msg.assets || [],
-            msg.attachment || (msg.attachment_name ? { name: msg.attachment_name } : null)
-        ));
+        renderSavedMessages();
         setActiveHistoryItem();
         if (record.dirty) scheduleConversationSync(1000);
     } catch (error) {
@@ -2306,4 +2356,229 @@ async function updateManagement(url, method, body, reload = true) {
         alert('?? ? ??? ??????.');
         return false;
     }
+}
+
+
+(() => {
+    const sidebar = document.querySelector('.sidebar');
+    const toggle = document.getElementById('sidebarToggle');
+
+    if (!sidebar || !toggle) return;
+
+    function setCollapsed(collapsed) {
+        sidebar.classList.toggle('is-collapsed', collapsed);
+
+        const label = collapsed
+            ? '사이드바 펼치기'
+            : '사이드바 접기';
+
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+
+        localStorage.setItem('isf-sidebar-collapsed', String(collapsed));
+    }
+
+    setCollapsed(
+        localStorage.getItem('isf-sidebar-collapsed') === 'true'
+    );
+
+    toggle.addEventListener('click', () => {
+        setCollapsed(!sidebar.classList.contains('is-collapsed'));
+    });
+})();
+
+let selectedProviders = ['gpt'];
+
+(() => {
+    const toggle = document.getElementById('multiModelToggle');
+    const menu = document.getElementById('multiModelMenu');
+    const label = document.getElementById('multiModelLabel');
+    const apply = document.getElementById('applyModels');
+
+    if (!toggle || !menu || !label || !apply || !modelSelect) return;
+
+    const inputs = Array.from(menu.querySelectorAll('input'));
+
+    function setMenu(open) {
+        menu.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+    }
+
+    function updateModels() {
+        selectedProviders = inputs
+            .filter(input => input.checked)
+            .map(input => input.value);
+
+        inputs.forEach(input => {
+            input.disabled =
+                selectedProviders.length === 1 && input.checked;
+        });
+
+        modelSelect.value = selectedProviders[0];
+
+        const names = selectedProviders.map(provider =>
+            Array.from(modelSelect.options)
+                .find(option => option.value === provider).text
+        );
+
+        label.textContent = names.length === 1
+            ? names[0]
+            : selectedProviders.map(provider => ({
+                gpt: 'GPT',
+                claude: 'Claude',
+                gemini: 'Gemini'
+            })[provider]).join(' + ');
+
+        if (selectedModel) {
+            selectedModel.textContent = names.join(', ') + ' 사용 중';
+        }
+    }
+
+    toggle.addEventListener('click', () => {
+        setMenu(menu.hidden);
+    });
+
+    inputs.forEach(input => {
+        input.addEventListener('change', updateModels);
+    });
+
+    apply.addEventListener('click', () => setMenu(false));
+
+    document.addEventListener('click', event => {
+        if (!toggle.contains(event.target) && !menu.contains(event.target)) {
+            setMenu(false);
+        }
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') setMenu(false);
+    });
+
+    updateModels();
+})();
+
+function selectComparisonAnswer(grid, card, provider, userMessageId) {
+    if (isSending) return;
+
+    const group = currentMessages.filter(item =>
+        item.role === 'assistant' &&
+        item.comparison_group_id === userMessageId
+    );
+
+    if (!group.some(item => item.provider === provider)) return;
+
+    group.forEach(item => {
+        item.comparison_selected = item.provider === provider;
+    });
+
+    selectedProviders = [provider];
+    modelSelect.value = provider;
+
+    document.querySelectorAll('#multiModelMenu input[type="checkbox"]').forEach(input => {
+        input.checked = input.value === provider;
+        input.disabled = input.checked;
+    });
+
+    const label = document.getElementById('multiModelLabel');
+
+    if (label) {
+        label.textContent = modelSelect.options[modelSelect.selectedIndex].text;
+    }
+
+    updateSelectedModelText();
+    renderSavedMessages();
+
+    currentRevision += 1;
+    void persistCurrentConversation(true);
+    scheduleConversationSync();
+
+    messageInput?.focus();
+}
+
+function renderSavedMessages() {
+    messages.innerHTML = '';
+
+    const renderedGroups = new Set();
+
+    function renderSingle(msg) {
+        addMessage(
+            msg.role,
+            msg.content,
+            msg.role === 'assistant' ? msg.provider : '',
+            msg.assets || [],
+            msg.attachment || (
+                msg.attachment_name
+                    ? { name: msg.attachment_name }
+                    : null
+            ),
+            Boolean(msg.incomplete)
+        );
+    }
+
+    currentMessages.forEach(msg => {
+        const groupId = msg.comparison_group_id;
+
+        if (msg.role !== 'assistant' || !groupId) {
+            if (msg.comparison_selected !== false) {
+                renderSingle(msg);
+            }
+            return;
+        }
+
+        if (renderedGroups.has(groupId)) return;
+        renderedGroups.add(groupId);
+
+        const group = currentMessages.filter(item =>
+            item.role === 'assistant' &&
+            item.comparison_group_id === groupId
+        );
+
+        const selected = group.find(
+            item => item.comparison_selected === true
+        );
+
+        if (selected) {
+            renderSingle(selected);
+            return;
+        }
+
+        removeWelcomeScreen();
+
+        const grid = document.createElement('div');
+        grid.className = 'comparison-grid';
+        grid.style.setProperty('--model-count', group.length);
+
+        group.forEach(item => {
+            const card = document.createElement('article');
+            card.className = 'comparison-card';
+
+            const heading = document.createElement('strong');
+            heading.className = 'comparison-heading';
+            heading.textContent = item.provider.toUpperCase();
+
+            const body = document.createElement('div');
+            body.className = 'message-text';
+
+            renderMessageText(body, item.content, 'assistant');
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'comparison-select-button';
+            button.textContent = '이 답변으로 계속하기';
+
+            button.addEventListener('click', () => {
+                selectComparisonAnswer(
+                    grid, card, item.provider, groupId
+                );
+            });
+
+            card.append(heading, body, button);
+            grid.appendChild(card);
+        });
+
+        messages.appendChild(grid);
+    });
+
+    messages.scrollTop = messages.scrollHeight;
 }
