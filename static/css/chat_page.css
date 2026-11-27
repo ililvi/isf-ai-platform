@@ -1471,50 +1471,50 @@ button {
     background: rgba(160, 180, 210, 0.65);
 }
 
-.message.assistant .message-text {
+:is(.message.assistant, .comparison-card) .message-text {
     display: block;
     line-height: 1.75;
     overflow-wrap: anywhere;
 }
 
-.message.assistant .message-text h1,
-.message.assistant .message-text h2,
-.message.assistant .message-text h3 {
+:is(.message.assistant, .comparison-card) .message-text h1,
+:is(.message.assistant, .comparison-card) .message-text h2,
+:is(.message.assistant, .comparison-card) .message-text h3 {
     margin: 24px 0 12px;
     line-height: 1.4;
     font-weight: 700;
 }
 
-.message.assistant .message-text p {
+:is(.message.assistant, .comparison-card) .message-text p {
     margin: 0 0 14px;
 }
 
-.message.assistant .message-text ul,
-.message.assistant .message-text ol {
+:is(.message.assistant, .comparison-card) .message-text ul,
+:is(.message.assistant, .comparison-card) .message-text ol {
     padding-left: 24px;
     margin: 12px 0;
 }
 
-.message.assistant .message-text table {
+:is(.message.assistant, .comparison-card) .message-text table {
     width: 100%;
     border-collapse: collapse;
     margin: 16px 0;
     font-size: 14px;
 }
 
-.message.assistant .message-text th,
-.message.assistant .message-text td {
+:is(.message.assistant, .comparison-card) .message-text th,
+:is(.message.assistant, .comparison-card) .message-text td {
     border: 1px solid #dce3ec;
     padding: 10px 12px;
     text-align: left;
 }
 
-.message.assistant .message-text th {
+:is(.message.assistant, .comparison-card) .message-text th {
     background: #f1f5f9;
     font-weight: 600;
 }
 
-.message.assistant .message-text pre {
+:is(.message.assistant, .comparison-card) .message-text pre {
     padding: 16px;
     border-radius: 10px;
     background: #111827;
@@ -1522,18 +1522,18 @@ button {
     overflow-x: auto;
 }
 
-.message.assistant .message-text code {
+:is(.message.assistant, .comparison-card) .message-text code {
     font-family: Consolas, monospace;
     font-size: 0.9em;
 }
 
-.message.assistant .message-text :not(pre) > code {
+:is(.message.assistant, .comparison-card) .message-text :not(pre) > code {
     background: #eef2f7;
     padding: 2px 5px;
     border-radius: 4px;
 }
 
-.message.assistant .message-text > :last-child {
+:is(.message.assistant, .comparison-card) .message-text > :last-child {
     margin-bottom: 0;
 }
 
@@ -1541,31 +1541,31 @@ button {
     margin-left: 12px;
 }
 
-.message.assistant .message-text {
+:is(.message.assistant, .comparison-card) .message-text {
     white-space: normal;
     line-height: 1.6;
 }
 
-.message.assistant .message-text h1,
-.message.assistant .message-text h2,
-.message.assistant .message-text h3 {
+:is(.message.assistant, .comparison-card) .message-text h1,
+:is(.message.assistant, .comparison-card) .message-text h2,
+:is(.message.assistant, .comparison-card) .message-text h3 {
     margin: 12px 0 8px;
 }
 
-.message.assistant .message-text p {
+:is(.message.assistant, .comparison-card) .message-text p {
     margin: 0 0 8px;
 }
 
-.message.assistant .message-text table {
+:is(.message.assistant, .comparison-card) .message-text table {
     margin: 8px 0 12px;
 }
 
-.message.assistant .message-text ul,
-.message.assistant .message-text ol {
+:is(.message.assistant, .comparison-card) .message-text ul,
+:is(.message.assistant, .comparison-card) .message-text ol {
     margin: 4px 0 10px;
 }
 
-.message.assistant .message-text li {
+:is(.message.assistant, .comparison-card) .message-text li {
     margin-bottom: 4px;
 }
 
@@ -1705,4 +1705,350 @@ button {
 
 @keyframes streaming-cursor-blink {
     to { visibility: hidden; }
+}
+
+.sidebar {
+    transition: width 0.25s ease;
+}
+
+.sidebar-toggle {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    padding: 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-toggle svg {
+    width: 20px;
+    height: 20px;
+}
+
+.sidebar.is-collapsed {
+    width: 64px;
+    padding: 16px 8px;
+}
+
+.sidebar.is-collapsed .brand {
+    justify-content: center;
+    padding: 0;
+}
+
+.sidebar.is-collapsed .brand-icon,
+.sidebar.is-collapsed .brand-text,
+.sidebar.is-collapsed .sidebar-section,
+.sidebar.is-collapsed .new-chat-button span:not(.plus-icon),
+.sidebar.is-collapsed .profile-text,
+.sidebar.is-collapsed .profile-more-icon,
+.sidebar.is-collapsed .profile-dropdown {
+    display: none;
+}
+
+.sidebar.is-collapsed .sidebar-toggle {
+    margin: 0;
+}
+
+.sidebar.is-collapsed .new-chat-button,
+.sidebar.is-collapsed .profile-trigger {
+    justify-content: center;
+    padding: 8px 0;
+    gap: 0;
+}
+.main-content:has(#welcome) .chat-content {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-bottom: 24px;
+    background: var(--white);
+}
+
+.main-content:has(#welcome) .welcome {
+    margin: 0 auto;
+}
+
+
+@media (max-height: 600px) {
+
+    .main-content:has(#welcome) .chat-content {
+        justify-content: flex-start;
+    }
+}
+
+.multi-model-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px 9px 30px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--navy-900);
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.multi-model-toggle:hover {
+    background: var(--navy-50);
+    border-color: var(--navy-200);
+}
+
+.multi-model-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 100;
+    min-width: 230px;
+    padding: 8px;
+    border: 1px solid var(--navy-200);
+    border-radius: 12px;
+    background: var(--white);
+    box-shadow: 0 8px 24px rgba(11, 25, 48, 0.12);
+}
+
+.multi-model-menu[hidden] {
+    display: none;
+}
+
+.multi-model-menu label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.multi-model-menu label:hover {
+    background: var(--navy-50);
+}
+
+.multi-model-menu input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--navy-900);
+}
+
+#applyModels {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--navy-900);
+    color: var(--white);
+    cursor: pointer;
+}
+
+.comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--model-count, 2), minmax(0, 1fr));
+    align-items: stretch;
+    gap: 16px;
+    width: 100%;
+    max-width: 780px;
+    margin: 20px auto;
+    box-sizing: border-box;
+}
+
+.comparison-card {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--navy-200);
+    border-radius: 14px;
+    background: var(--white);
+    overflow-wrap: anywhere;
+}
+
+.comparison-heading {
+    display: block;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--navy-200);
+    color: var(--navy-900);
+    font-size: 15px;
+}
+
+.comparison-card .message-text {
+    display: block;
+    min-width: 0;
+    overflow-x: auto;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.comparison-card pre,
+.comparison-card table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+@media (max-width: 800px) {
+    .comparison-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.comparison-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.comparison-card .message-text {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.comparison-card .message-text pre,
+.comparison-card .message-text table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.comparison-card .message-text img {
+    max-width: 100%;
+    height: auto;
+}
+
+@media (max-width: 700px) {
+    .comparison-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.comparison-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.comparison-card .message-text {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.comparison-card .message-text pre,
+.comparison-card .message-text table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.comparison-card .message-text img {
+    max-width: 100%;
+    height: auto;
+}
+
+.comparison-select-button {
+    width: 100%;
+    margin-top: 20px;
+    padding: 12px;
+    border: 1px solid var(--navy-200);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--navy-950);
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.comparison-select-button:hover {
+    background: var(--navy-100);
+}
+
+.comparison-card.is-selected {
+    border-color: #376ca8;
+}
+
+.comparison-card.is-selected .comparison-select-button {
+    background: #376ca8;
+    color: white;
+    border-color: #376ca8;
+}
+
+@media (max-width: 700px) {
+    .comparison-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.comparison-grid {
+    width: 100%;
+    max-width: 1200px;
+    gap: 20px;
+    align-items: stretch;
+}
+
+.comparison-grid[style*="--model-count: 3"] {
+    max-width: 1500px;
+}
+
+.message.user:has(+ .comparison-grid) {
+    width: 100%;
+    max-width: 1200px;
+    box-sizing: border-box;
+}
+
+.message.user:has(+ .comparison-grid[style*="--model-count: 3"]) {
+    max-width: 1500px;
+}
+
+.comparison-card {
+    padding: 20px;
+    min-width: 0;
+}
+
+.comparison-card .message-text {
+    font-size: 14px;
+    line-height: 1.8;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.comparison-card .message-text table {
+    display: table;
+    width: 100%;
+    table-layout: auto;
+}
+
+.comparison-card .message-text th,
+.comparison-card .message-text td {
+    padding: 10px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.comparison-card .message-text pre {
+    max-width: 100%;
+    overflow-x: auto;
+    word-break: normal;
+}
+
+@media (max-width: 900px) {
+    .comparison-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

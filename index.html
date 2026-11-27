@@ -117,12 +117,37 @@
                     </button>
                     <div class="model-selector">
                         <span class="model-status"></span>
-                        <select id="modelSelect">
-                            <option value="gpt">GPT (OpenAI)</option>
-                            <option value="claude">Claude (Anthropic)</option>
-                            <option value="gemini">Gemini (Google)</option>
-                        </select>
-                        <span class="model-arrow">⌄</span>
+                    <select id="modelSelect" hidden>
+    <option value="gpt">GPT (OpenAI)</option>
+    <option value="claude">Claude (Anthropic)</option>
+    <option value="gemini">Gemini (Google)</option>
+</select>
+
+<button type="button" id="multiModelToggle"
+        class="multi-model-toggle"
+        aria-expanded="false"
+        aria-controls="multiModelMenu">
+    <span id="multiModelLabel">GPT (OpenAI)</span>
+    <span aria-hidden="true">⌄</span>
+</button>
+
+<div id="multiModelMenu" class="multi-model-menu" hidden>
+    <label>
+        <input type="checkbox" value="gpt" checked>
+        <span>GPT (OpenAI)</span>
+    </label>
+    <label>
+        <input type="checkbox" value="claude">
+        <span>Claude (Anthropic)</span>
+    </label>
+    <label>
+        <input type="checkbox" value="gemini">
+        <span>Gemini (Google)</span>
+    </label>
+    <button type="button" id="applyModels">
+        적용
+    </button>
+</div>
                     </div>
                 </div>
 
