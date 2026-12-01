@@ -6,7 +6,7 @@
     <meta name="description" content="ISF AI Platform 관리자 대화 모니터링">
     <meta name="theme-color" content="#10213c">
     <title>ISF AI Admin</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='20261125-1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css', v='admin-group-monitor-20261127') }}">
 </head>
 <body>
     <div class="admin-app">
@@ -18,6 +18,10 @@
                     <small>ADMIN CONSOLE</small>
                 </span>
             </a>
+            <div class="admin-nav-mode" role="tablist" aria-label="대화 유형">
+                <button type="button" id="adminDirectMode" class="active" role="tab" aria-selected="true">1:1 대화</button>
+                <button type="button" id="adminGroupMode" role="tab" aria-selected="false">그룹 대화</button>
+            </div>
             <div class="topbar-right">
                 <span class="admin-mode"><span></span> 관리자 모드</span>
                 <div class="admin-account">
@@ -124,7 +128,7 @@
             </section>
         </main>
     </div>
-    <script src="{{ url_for('static', filename='js/admin.js', v='20261125-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin.js', v='admin-group-monitor-20261127') }}"></script>
     <script>
         document.getElementById('adminLogoutButton')?.addEventListener('click', async () => {
             const button = document.getElementById('adminLogoutButton');

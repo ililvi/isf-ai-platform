@@ -1,11 +1,22 @@
 from datetime import timezone
+import mimetypes
+import os
 
-from flask import Blueprint, jsonify, render_template, request
-from sqlalchemy import desc, func, or_
+from flask import Blueprint, jsonify, render_template, request, send_from_directory
+from sqlalchemy import String, desc, func, or_
 
 from extensions import db
-from models import Conversation, ConversationDocument, User
+from models import (
+    Conversation,
+    ConversationDocument,
+    GroupAttachment,
+    GroupMember,
+    GroupMessage,
+    GroupRoom,
+    User,
+)
 from services.admin_auth import admin_api_required, admin_page_required
+from services.media_storage import media_storage_dir
 
 bp = Blueprint("admin", __name__)
 
@@ -241,3 +252,168 @@ def get_conversation_detail(conversation_id):
         },
         "messages": messages,
     }), 200
+
+
+def _group_message_json(message, attachment_map):
+    model_name = None
+    sender_name = message.sender_name
+    if message.sender_type == "ai" and sender_name.startswith("AI · "):
+        model_name = sender_name[5:]
+        sender_name = "AI"
+    attachments = [
+        {
+            "id": item.id,
+            "name": item.original_name,
+            "mime_type": item.file_type,
+            "size": item.file_size,
+        }
+        for item in attachment_map.get(message.id, [])
+    ]
+    return {
+        "id": message.id,
+        "user_id": message.user_id,
+        "sender_name": sender_name,
+        "sender_type": message.sender_type,
+        "content": message.content,
+        "model_name": model_name,
+        "created_at": _iso(message.created_at),
+        "attachments": attachments,
+    }
+
+
+@bp.get("/api/admin/groups")
+@admin_api_required
+def list_group_rooms():
+    search = (request.args.get("q") or "").strip()[:120]
+    query = GroupRoom.query
+    if search:
+        pattern = f"%{search}%"
+        matching_room_ids = (
+            db.session.query(GroupMember.room_id)
+            .join(User, User.id == GroupMember.user_id)
+            .filter(or_(User.username.ilike(pattern), User.email.ilike(pattern)))
+        )
+        query = query.filter(or_(
+            GroupRoom.name.ilike(pattern),
+            GroupRoom.id.cast(String).ilike(pattern),
+            GroupRoom.id.in_(matching_room_ids),
+        ))
+    rooms = query.order_by(GroupRoom.updated_at.desc(), GroupRoom.id.desc()).limit(250).all()
+    room_ids = [room.id for room in rooms]
+    message_counts = {}
+    member_rows = {}
+    if room_ids:
+        message_counts = dict(
+            db.session.query(GroupMessage.room_id, func.count(GroupMessage.id))
+            .filter(GroupMessage.room_id.in_(room_ids))
+            .group_by(GroupMessage.room_id)
+            .all()
+        )
+        for room_id, username in (
+            db.session.query(GroupMember.room_id, User.username)
+            .join(User, User.id == GroupMember.user_id)
+            .filter(GroupMember.room_id.in_(room_ids))
+            .order_by(GroupMember.joined_at.asc())
+            .all()
+        ):
+            member_rows.setdefault(room_id, []).append(username)
+
+    result = []
+    for room in rooms:
+        latest = (
+            GroupMessage.query.filter_by(room_id=room.id)
+            .order_by(GroupMessage.id.desc())
+            .first()
+        )
+        model_names = set()
+        if latest and latest.sender_type == "ai" and latest.sender_name.startswith("AI · "):
+            model_names.add(latest.sender_name[5:])
+        result.append({
+            "id": room.id,
+            "name": room.name,
+            "created_at": _iso(room.created_at),
+            "updated_at": _iso(room.updated_at),
+            "member_count": len(member_rows.get(room.id, [])),
+            "members": member_rows.get(room.id, []),
+            "message_count": int(message_counts.get(room.id, 0)),
+            "preview": (" ".join(str(latest.content or "").split())[:150] if latest else "메시지가 없습니다."),
+            "models": sorted(model_names),
+        })
+    return jsonify({"groups": result, "total_count": len(result)}), 200
+
+
+@bp.get("/api/admin/groups/<int:room_id>")
+@admin_api_required
+def get_group_detail(room_id):
+    room = db.session.get(GroupRoom, room_id)
+    if not room:
+        return jsonify({"message": "그룹 대화를 찾을 수 없습니다."}), 404
+
+    participants = (
+        db.session.query(User.id, User.username, User.email, GroupMember.joined_at)
+        .join(GroupMember, GroupMember.user_id == User.id)
+        .filter(GroupMember.room_id == room.id)
+        .order_by(GroupMember.joined_at.asc())
+        .all()
+    )
+    total_count = GroupMessage.query.filter_by(room_id=room.id).count()
+    messages = list(reversed((
+        GroupMessage.query.filter_by(room_id=room.id)
+        .order_by(GroupMessage.id.desc())
+        .limit(5000)
+        .all()
+    )))
+    attachments = []
+    if messages:
+        attachments = GroupAttachment.query.filter(
+            GroupAttachment.room_id == room.id,
+            GroupAttachment.message_id.in_([message.id for message in messages]),
+        ).order_by(GroupAttachment.id.asc()).all()
+    attachment_map = {}
+    for item in attachments:
+        attachment_map.setdefault(item.message_id, []).append(item)
+
+    return jsonify({
+        "group": {
+            "id": room.id,
+            "name": room.name,
+            "created_at": _iso(room.created_at),
+            "updated_at": _iso(room.updated_at),
+            "message_count": total_count,
+            "shown_message_count": len(messages),
+        },
+        "participants": [{
+            "id": item.id,
+            "username": item.username,
+            "email": item.email,
+            "joined_at": _iso(item.joined_at),
+        } for item in participants],
+        "messages": [_group_message_json(message, attachment_map) for message in messages],
+    }), 200
+
+
+@bp.get("/api/admin/group-attachments/<int:attachment_id>")
+@admin_api_required
+def get_group_attachment_admin(attachment_id):
+    attachment = db.session.get(GroupAttachment, attachment_id)
+    if not attachment or not (
+        attachment.file_path.startswith("group_uploaded_")
+        or attachment.file_path.startswith("group_generated_")
+    ):
+        return jsonify({"message": "파일을 찾을 수 없습니다."}), 404
+    folder = os.path.realpath(media_storage_dir())
+    path = os.path.realpath(os.path.join(folder, attachment.file_path))
+    if os.path.dirname(path) != folder or not os.path.isfile(path):
+        return jsonify({"message": "파일을 찾을 수 없습니다."}), 404
+    mime_type = attachment.file_type or mimetypes.guess_type(attachment.original_name)[0] or "application/octet-stream"
+    response = send_from_directory(
+        folder,
+        attachment.file_path,
+        mimetype=mime_type,
+        as_attachment=not mime_type.startswith("image/") or mime_type == "image/svg+xml",
+        download_name=attachment.original_name,
+        max_age=0,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response

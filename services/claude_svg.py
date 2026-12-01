@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 import anthropic
 
-from services.media_storage import store_generated_file
+from services.media_storage import store_generated_file, store_group_generated_file
 from services.token_optimizer import log_usage
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -281,10 +281,16 @@ def generate_claude_svg_asset(
     safe_title = (str(title or "Claude 벡터 이미지").strip()[:200] or "Claude 벡터 이미지")
     if not safe_title.lower().endswith(".svg"):
         safe_title += ".svg"
-    asset = store_generated_file(
-        context["conversation_id"], safe_title, svg_bytes,
-        mime_type="image/svg+xml", extension=".svg", user_id=context.get("user_id"),
-    )
+    if context.get("group_id"):
+        asset = store_group_generated_file(
+            context["group_id"], safe_title, svg_bytes,
+            mime_type="image/svg+xml", extension=".svg", user_id=context.get("user_id"),
+        )
+    else:
+        asset = store_generated_file(
+            context["conversation_id"], safe_title, svg_bytes,
+            mime_type="image/svg+xml", extension=".svg", user_id=context.get("user_id"),
+        )
     asset.update({
         "title": safe_title,
         "name": safe_title,

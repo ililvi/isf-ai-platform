@@ -314,23 +314,29 @@ def edit_excel_bytes(original: bytes, updates=None, append_rows=None, create_she
 
 def create_file_asset(conversation_id: int, user_id: int, filename: str, file_format: str,
                       content: str, context: dict) -> dict:
-    from services.media_storage import store_generated_file
+    from services.media_storage import store_generated_file, store_group_generated_file
     raw, mime_type, extension = build_file_bytes(file_format, content)
     safe_name = _safe_filename(filename, extension)
-    asset = store_generated_file(conversation_id, safe_name, raw, mime_type, extension, user_id=user_id)
+    if context.get("group_id"):
+        asset = store_group_generated_file(
+            context["group_id"], safe_name, raw, mime_type, extension, user_id=user_id,
+        )
+    else:
+        asset = store_generated_file(conversation_id, safe_name, raw, mime_type, extension, user_id=user_id)
     context.setdefault("generated_assets", []).append(asset)
     return asset
 
 
 def edit_attached_file_asset(context: dict, output_filename: str, content: str = "",
                              updates=None, append_rows=None, create_sheets=None) -> dict:
-    from services.media_storage import store_generated_file
+    from services.media_storage import store_generated_file, store_group_generated_file
     attachment = context.get("attachment")
     if not attachment or not isinstance(attachment.get("bytes"), (bytes, bytearray)):
         raise ValueError("수정할 첨부파일의 원본 데이터가 없습니다. 파일을 다시 첨부해 주세요.")
     conversation_id = context.get("conversation_id")
     user_id = context.get("user_id")
-    if not conversation_id or not user_id:
+    group_id = context.get("group_id")
+    if not user_id or (not conversation_id and not group_id):
         raise ValueError("파일을 저장할 대화 정보가 없습니다.")
 
     original_name = str(attachment.get("name") or "첨부파일")
@@ -348,6 +354,11 @@ def edit_attached_file_asset(context: dict, output_filename: str, content: str =
         raw, mime_type, extension = build_file_bytes(output_format, content)
     mime_type = MIME_TYPES.get(extension, "application/octet-stream")
     safe_name = _safe_filename(output_filename or f"수정_{Path(original_name).stem}", extension)
-    asset = store_generated_file(conversation_id, safe_name, raw, mime_type, extension, user_id=user_id)
+    if group_id:
+        asset = store_group_generated_file(
+            group_id, safe_name, raw, mime_type, extension, user_id=user_id,
+        )
+    else:
+        asset = store_generated_file(conversation_id, safe_name, raw, mime_type, extension, user_id=user_id)
     context.setdefault("generated_assets", []).append(asset)
     return asset

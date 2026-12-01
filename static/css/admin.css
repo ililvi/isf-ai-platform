@@ -53,6 +53,9 @@ button { cursor: pointer; }
 .admin-brand-copy { display: flex; flex-direction: column; gap: 1px; }
 .admin-brand-copy strong { font-size: 16px; letter-spacing: -.4px; }
 .admin-brand-copy small { color: #8a97aa; font-size: 9px; font-weight: 750; letter-spacing: 1.15px; }
+.admin-nav-mode { display: inline-flex; gap: 4px; margin-left: auto; padding: 4px; border: 1px solid #e3e9f0; border-radius: 10px; background: #f5f7fa; }
+.admin-nav-mode button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; color: #738198; background: transparent; font-size: 11px; font-weight: 700; }
+.admin-nav-mode button.active { color: #244d79; background: #fff; box-shadow: 0 1px 4px rgba(20,40,68,.12); }
 .topbar-right { display: flex; align-items: center; gap: 20px; }
 .admin-mode { display: inline-flex; align-items: center; gap: 7px; color: #59718e; font-size: 12px; font-weight: 650; }
 .admin-mode span { width: 7px; height: 7px; border-radius: 50%; background: #23a66d; box-shadow: 0 0 0 3px #e7f7ef; }
@@ -70,6 +73,10 @@ button { cursor: pointer; }
     flex: 1;
     padding: 12px;
 }
+.admin-workspace.group-mode { grid-template-columns: minmax(300px, 355px) minmax(380px, 1fr); }
+.admin-workspace.group-mode .conversations-panel { grid-column: 1; }
+.admin-workspace.group-mode .detail-panel { grid-column: 2; }
+.admin-workspace .is-hidden { display: none !important; }
 .panel {
     display: flex; flex-direction: column; min-width: 0; min-height: 0;
     overflow: hidden; background: var(--white); border: 1px solid #e2e8f0;
@@ -189,6 +196,7 @@ h1, h2, p { margin-top: 0; }
     body { overflow: auto; }
     .admin-app { height: auto; min-height: 100vh; }
     .admin-workspace { grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); grid-template-rows: minmax(420px, 48vh) minmax(500px, 1fr); }
+    .admin-workspace.group-mode { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); grid-template-rows: minmax(420px, 1fr); }
     .users-panel { grid-row: 1 / 3; }
     .conversations-panel { grid-column: 2; grid-row: 1; }
     .detail-panel { grid-column: 2; grid-row: 2; }
@@ -200,6 +208,9 @@ h1, h2, p { margin-top: 0; }
     .admin-mode, .admin-account > span:last-child { display: none; }
     .back-to-app { font-size: 10px; }
     .admin-workspace { display: flex; flex-direction: column; padding: 8px; }
+    .admin-workspace.group-mode { display: flex; flex-direction: column; }
+    .admin-nav-mode { margin-left: 8px; }
+    .admin-nav-mode button { padding: 0 8px; font-size: 10px; }
     .users-panel { min-height: 270px; max-height: 340px; }
     .conversations-panel { min-height: 360px; }
     .detail-panel { min-height: 540px; }

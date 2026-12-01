@@ -7,7 +7,7 @@ from flask import session
 from google import genai
 from openai import OpenAI
 
-from services.media_storage import store_generated_image
+from services.media_storage import store_generated_image, store_group_generated_image
 
 
 def _provider_and_key(chat_provider, passed_gemini_key=None):
@@ -119,9 +119,15 @@ def generate_image_asset(prompt, title, context, on_progress=None):
     if callable(on_progress):
         on_progress("saving", "이미지 응답을 받았어요. 대화에 표시할 이미지 파일을 저장하고 있습니다.")
 
-    asset = store_generated_image(
-        context["conversation_id"], title, image_bytes, mime_type=mime_type
-    )
+    if context.get("group_id"):
+        asset = store_group_generated_image(
+            context["group_id"], title, image_bytes, mime_type=mime_type,
+            user_id=context.get("user_id"),
+        )
+    else:
+        asset = store_generated_image(
+            context["conversation_id"], title, image_bytes, mime_type=mime_type
+        )
     asset["provider"] = provider
     return asset
 

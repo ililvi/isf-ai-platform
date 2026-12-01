@@ -9,7 +9,13 @@ from flask import current_app, g
 from sqlalchemy import func
 
 from extensions import db
-from models import Attachment, Conversation
+from models import (
+    Attachment,
+    Conversation,
+    GroupAttachment,
+    GroupMember,
+    GroupRoom,
+)
 
 
 def media_storage_dir():
@@ -219,11 +225,118 @@ def store_uploaded_attachment(conversation_id, message_id, name, content, mime_t
     }
 
 
+def _store_group_file(room_id, message_id, user_id, name, content, mime_type,
+                      extension, prefix, max_bytes):
+    if not isinstance(content, (bytes, bytearray)) or not content:
+        raise ValueError("첨부파일 내용이 비어 있습니다.")
+    if len(content) > max_bytes:
+        raise ValueError("첨부파일 크기가 허용 한도를 초과했습니다.")
+    room = db.session.get(GroupRoom, room_id)
+    if room is None:
+        raise ValueError("그룹 대화방을 찾을 수 없습니다.")
+    if user_id is not None and not GroupMember.query.filter_by(
+        room_id=room_id, user_id=user_id
+    ).first():
+        raise ValueError("그룹 참여자만 파일을 저장할 수 있습니다.")
+
+    extension = str(extension or "").lower()
+    if not extension.startswith(".") or len(extension) > 12 or not extension[1:].isalnum():
+        extension = ""
+    safe_name = os.path.basename(str(name or "첨부파일").replace("\\", "/"))[:255].strip()
+    if not safe_name:
+        safe_name = "첨부파일" + extension
+
+    if prefix == "group_uploaded_" and user_id is not None:
+        max_storage = int(os.getenv("MAX_USER_STORAGE_MB", "100")) * 1024 * 1024
+        used_storage = (
+            db.session.query(func.coalesce(func.sum(GroupAttachment.file_size), 0))
+            .filter(
+                GroupAttachment.uploaded_by == user_id,
+                GroupAttachment.file_path.startswith("group_uploaded_"),
+            )
+            .scalar()
+        )
+        if used_storage + len(content) > max_storage:
+            raise ValueError(
+                f"사용자당 업로드 파일은 최대 {max_storage // (1024 * 1024)}MB까지 저장할 수 있습니다."
+            )
+
+    stored_name = f"{prefix}{uuid.uuid4().hex}{extension}"
+    folder = media_storage_dir()
+    os.makedirs(folder, exist_ok=True)
+    full_path = os.path.join(folder, stored_name)
+    with open(full_path, "xb") as output:
+        output.write(bytes(content))
+    if not hasattr(g, "generated_media_paths"):
+        g.generated_media_paths = []
+    g.generated_media_paths.append(full_path)
+
+    attachment = GroupAttachment(
+        room_id=room_id,
+        message_id=message_id,
+        uploaded_by=user_id,
+        original_name=safe_name,
+        file_path=stored_name,
+        file_type=str(mime_type or "application/octet-stream")[:255],
+        file_size=len(content),
+    )
+    db.session.add(attachment)
+    db.session.flush()
+    return {
+        "id": attachment.id,
+        "name": attachment.original_name,
+        "title": attachment.original_name,
+        "url": f"/api/groups/attachments/{attachment.id}",
+        "mime_type": attachment.file_type,
+        "size": attachment.file_size,
+    }
+
+
+def store_group_uploaded_attachment(room_id, message_id, user_id, name, content, mime_type):
+    if len(content or b"") > 10 * 1024 * 1024:
+        raise ValueError("첨부파일은 10MB 이하만 업로드할 수 있습니다.")
+    extension = Path(str(name or "")).suffix.lower()[:12]
+    return _store_group_file(
+        room_id, message_id, user_id, name, content, mime_type,
+        extension, "group_uploaded_", 10 * 1024 * 1024,
+    )
+
+
+def store_group_generated_file(room_id, title, file_bytes, mime_type, extension,
+                               user_id=None, message_id=None):
+    safe_title = os.path.basename(str(title or "생성 파일").replace("\\", "/"))[:240].strip()
+    extension = str(extension or "").lower()
+    if not extension.startswith(".") or len(extension) > 10 or not extension[1:].isalnum():
+        raise ValueError("파일 확장자가 올바르지 않습니다.")
+    if not safe_title:
+        safe_title = "생성 파일"
+    if not safe_title.lower().endswith(extension):
+        safe_title += extension
+    return _store_group_file(
+        room_id, message_id, user_id, safe_title, file_bytes, mime_type,
+        extension, "group_generated_", 15 * 1024 * 1024,
+    )
+
+
+def store_group_generated_image(room_id, title, image_bytes, mime_type="image/png",
+                                user_id=None, message_id=None):
+    extensions = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+    extension = extensions.get(mime_type)
+    if not extension:
+        raise ValueError("지원하지 않는 이미지 출력 형식입니다.")
+    return store_group_generated_file(
+        room_id, title, image_bytes, mime_type, extension,
+        user_id=user_id, message_id=message_id,
+    )
+
+
 def cleanup_generated_files(paths):
     folder = os.path.realpath(media_storage_dir())
     for full_path in paths or []:
         resolved = os.path.realpath(full_path)
-        if os.path.dirname(resolved) == folder and os.path.basename(resolved).startswith(("generated_", "uploaded_")):
+        if os.path.dirname(resolved) == folder and os.path.basename(resolved).startswith((
+            "generated_", "uploaded_", "group_generated_", "group_uploaded_"
+        )):
             try:
                 os.remove(resolved)
             except FileNotFoundError:

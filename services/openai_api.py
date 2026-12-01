@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from openai import OpenAI
 
 from services.provider_tool_schemas import openai_tool_schemas
-from services.tool_registry import available_tools, execute_tool
+from services.tool_registry import GROUP_CHAT_POLICY, available_tools, execute_tool
 
 from services.token_optimizer import get_output_budget, ANSWER_POLICY, log_usage
 
@@ -86,12 +86,12 @@ def _user_content(message, attachment):
     return text
 
 
-def generate_openai_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None):
+def generate_openai_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None, timeout_seconds=None, group_mode=False, group_id=None):
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY가 설정되지 않았습니다.")
     model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-    shared_tools = available_tools(attachment.get("text") if attachment else None, provider="gpt", attachment=attachment)
+    shared_tools = available_tools(attachment.get("text") if attachment else None, provider="gpt", attachment=attachment, group_mode=group_mode)
     tools = openai_tool_schemas(shared_tools)
     output_budget = get_output_budget(message, attachment)
     reasoning_options = {}
@@ -101,7 +101,8 @@ def generate_openai_answer(history, message, attachment=None, user_id=None, conv
             "minimal" if output_budget <= 1024 else "low"
         )
         output_budget = max(2048, output_budget * 2)
-    messages = [{"role": "system", "content": SYSTEM_PROMPT + FILE_TOOL_POLICY + ANSWER_POLICY}]
+    group_policy = GROUP_CHAT_POLICY if group_mode else ""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + FILE_TOOL_POLICY + group_policy + ANSWER_POLICY}]
     for item in history:
         if item.get("role") in {"user", "assistant"}:
             messages.append({"role": item["role"], "content": item.get("content", "")})
@@ -109,13 +110,14 @@ def generate_openai_answer(history, message, attachment=None, user_id=None, conv
     tool_context = {
         "user_id": user_id,
         "conversation_id": conversation_id,
+        "group_id": group_id,
         "provider": "gpt",
         "file_text": attachment.get("text", "") if attachment else "",
         "attachment": ({"name": attachment.get("name"), "mime_type": attachment.get("mime_type"),
                         "bytes": attachment.get("bytes", b""), "text": attachment.get("text", "")} if attachment else None),
         "generated_assets": [],
     }
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(api_key=api_key, timeout=timeout_seconds) if timeout_seconds else OpenAI(api_key=api_key)
 
     used_tokens = 0
 

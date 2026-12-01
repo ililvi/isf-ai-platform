@@ -5,7 +5,7 @@ import os
 import anthropic
 
 from services.provider_tool_schemas import anthropic_tool_schemas
-from services.tool_registry import available_tools, execute_tool
+from services.tool_registry import GROUP_CHAT_POLICY, available_tools, execute_tool
 
 from services.token_optimizer import get_output_budget, ANSWER_POLICY, log_usage
 
@@ -37,7 +37,7 @@ FILE_TOOL_POLICY = """
 """
 
 
-def generate_claude_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None):
+def generate_claude_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None, timeout_seconds=None, group_mode=False, group_id=None):
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise RuntimeError("ANTHROPIC_API_KEY가 설정되지 않았습니다.")
@@ -45,7 +45,7 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
     # replacement. Deployments can still override this with CLAUDE_MODEL.
     model = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
     attachment_text = attachment.get("text", "") if attachment else ""
-    shared_tools = available_tools(attachment_text or None, provider="claude", attachment=attachment)
+    shared_tools = available_tools(attachment_text or None, provider="claude", attachment=attachment, group_mode=group_mode)
     tools = anthropic_tool_schemas(shared_tools)
     messages = list(history)
     output_budget = get_output_budget(message, attachment)
@@ -65,12 +65,12 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
             "source": {"type": "base64", "media_type": "application/pdf", "data": attachment["base64"]},
         })
     messages.append({"role": "user", "content": current_content})
-    context = {"user_id": user_id, "conversation_id": conversation_id, "provider": "claude",
+    context = {"user_id": user_id, "conversation_id": conversation_id, "group_id": group_id, "provider": "claude",
                "file_text": attachment_text,
                "attachment": ({"name": attachment.get("name"), "mime_type": attachment.get("mime_type"),
                                "bytes": attachment.get("bytes", b""), "text": attachment_text} if attachment else None),
                "generated_assets": []}
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, timeout=timeout_seconds) if timeout_seconds else anthropic.Anthropic(api_key=api_key)
 
     used_tokens = 0
 
@@ -78,7 +78,7 @@ def generate_claude_answer(history, message, attachment=None, user_id=None, conv
         request_options = {
             "model": model,
             "max_tokens": output_budget,
-            "system": SYSTEM_PROMPT + FILE_TOOL_POLICY + ANSWER_POLICY,
+            "system": SYSTEM_PROMPT + FILE_TOOL_POLICY + (GROUP_CHAT_POLICY if group_mode else "") + ANSWER_POLICY,
             "messages": messages,
             "tools": tools or [],
         }

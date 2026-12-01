@@ -33,6 +33,13 @@ def create_app():
         ConversationDocument,
         ConversationEmbedding,
         Attachment,
+        GroupRoom,
+        GroupMember,
+        GroupInvite,
+        GroupMessage,
+        GroupAttachment,
+        GroupMessageEmbedding,
+        GroupAIJob,
     )
 
     from routes import (
@@ -43,6 +50,7 @@ def create_app():
         project_routes,
         google_login,
         admin_routes,
+        group_chat_routes,
     )
 
     # 기존 페이지 및 API 라우트 등록
@@ -53,6 +61,7 @@ def create_app():
         profile_routes,
         project_routes,
         admin_routes,
+        group_chat_routes,
     ):
         app.register_blueprint(module.bp)
 
@@ -69,6 +78,8 @@ def create_app():
             or path.startswith('/api/chats/')
             or path.startswith('/api/projects')
             or path.startswith('/api/user/')
+            or path == '/api/groups'
+            or path.startswith('/api/groups/')
         )
 
         if protected and not session.get('user_id'):
@@ -112,4 +123,4 @@ app = create_app()
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=False)

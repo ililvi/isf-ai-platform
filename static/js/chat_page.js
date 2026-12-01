@@ -606,6 +606,7 @@ async function deleteChatThread(threadId) {
 
 async function loadChatThread(threadId) {
     if (isSending || !messages) return;
+    window.closeGroupChatView?.();
 
     try {
         await flushConversation();
@@ -652,6 +653,7 @@ async function loadChatThread(threadId) {
 
 async function startNewChat() {
     if (isSending) return;
+    window.closeGroupChatView?.();
 
     await flushConversation();
     currentThreadId = null;
@@ -831,6 +833,40 @@ function createStreamingAssistantMessage() {
 async function handleSendMessage(event) {
     if (event) {
         event.preventDefault();
+    }
+
+    if (window.isGroupChatActive?.()) {
+        if (!messageInput || isSending) return;
+        const text = messageInput.value.trim();
+        const attachment = selectedFile;
+        if (!text && !attachment) return;
+        const imageGenerationRequest = imageGenerationMode;
+        if (imageGenerationRequest && attachment) {
+            setSyncStatus('이미지 생성 모드에서는 첨부파일 없이 설명을 입력해 주세요.');
+            return;
+        }
+
+        isSending = true;
+        updateSendButton();
+        try {
+            await window.sendGroupChatMessage({
+                message: text,
+                model: modelSelect?.value || 'gpt',
+                attachment,
+                imageGeneration: imageGenerationRequest,
+            });
+            messageInput.value = '';
+            messageInput.style.height = '34px';
+            clearSelectedFile();
+            if (imageGenerationRequest) setImageGenerationMode(false);
+        } catch (error) {
+            setSyncStatus(error.message || '그룹 메시지를 보내지 못했습니다.');
+        } finally {
+            isSending = false;
+            updateSendButton();
+            messageInput.focus();
+        }
+        return;
     }
 
     if (!messageInput || !messages || isSending) return;
@@ -2189,6 +2225,8 @@ function openActionMenu(button, actions) {
 
     activeActionMenu = menu;
 }
+
+window.openActionMenu = openActionMenu;
 
 document.addEventListener('click', (event) => {
     if (activeActionMenu &&

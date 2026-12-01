@@ -171,6 +171,225 @@ button {
     margin-top: 25px;
 }
 
+.sidebar-personal-panel {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 12px;
+    overflow: hidden;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sidebar-personal-panel > .brand,
+.sidebar-personal-panel > .new-chat-button,
+.sidebar-personal-panel > .sidebar-section:not(.history-section) {
+    flex-shrink: 0;
+}
+
+.sidebar-personal-panel > .history-section {
+    margin-top: 16px;
+}
+
+.group-sidebar-section {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px 0 8px;
+    overflow: hidden;
+}
+
+.group-sidebar-heading,
+.group-action-buttons,
+.group-invite-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+}
+
+.group-sidebar-heading .sidebar-title {
+    margin-bottom: 8px;
+}
+
+.group-private-label {
+    margin: 0 8px 8px 0;
+    color: var(--navy-400);
+    font-size: 10px;
+}
+
+.group-action-buttons {
+    margin-bottom: 7px;
+}
+
+.group-action-button,
+.group-join-form button,
+.group-invite-card-actions button {
+    min-height: 34px;
+    padding: 6px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    color: var(--navy-100);
+    background: rgba(255, 255, 255, 0.055);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.group-action-button {
+    flex: 1;
+}
+
+.group-action-button:hover,
+.group-join-form button:hover,
+.group-invite-card-actions button:hover {
+    background: rgba(255, 255, 255, 0.13);
+}
+
+.group-join-form {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 7px;
+}
+
+.group-join-form[hidden],
+.group-invite-card[hidden] {
+    display: none !important;
+}
+
+.group-join-form input,
+.group-invite-card input {
+    min-width: 0;
+    width: 100%;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 7px;
+    color: var(--white);
+    background: rgba(0, 0, 0, 0.13);
+    font-size: 11px;
+}
+
+.group-join-form input::placeholder {
+    color: var(--navy-400);
+}
+
+.group-invite-card {
+    margin: 1px 0 7px;
+    padding: 9px;
+    border: 1px solid rgba(155, 185, 213, 0.18);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.045);
+}
+
+.group-invite-card p {
+    margin: 0 0 7px;
+    color: var(--navy-200);
+    font-size: 11px;
+}
+
+.group-invite-card input {
+    font-size: 10px;
+}
+
+.group-invite-card-actions {
+    margin-top: 6px;
+}
+
+.group-invite-card-actions span,
+.group-action-status {
+    color: var(--navy-300);
+    font-size: 10px;
+}
+
+.group-action-status {
+    min-height: 0;
+    margin: 0 4px 4px;
+    line-height: 1.4;
+}
+
+.group-action-status:not(:empty) {
+    min-height: 14px;
+}
+
+.group-room-list {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.group-room-item {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 3px;
+    padding-right: 3px;
+    border-radius: 8px;
+}
+
+.group-room-button {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 9px;
+    min-width: 0;
+    width: auto;
+    min-height: 38px;
+    padding: 8px 10px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    color: var(--navy-100);
+    background: transparent;
+    text-align: left;
+}
+
+.group-room-item:hover,
+.group-room-button.active {
+    background: rgba(100, 143, 189, 0.25);
+}
+
+.group-room-button .group-room-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.group-room-pin-indicator {
+    flex: 0 0 auto;
+    color: #f5c96a;
+    font-size: 11px;
+}
+
+.group-room-menu-button {
+    flex: 0 0 auto;
+    min-width: 27px;
+    color: var(--navy-300);
+    opacity: 0.72;
+}
+
+.group-room-item:hover .group-room-menu-button,
+.group-room-menu-button:focus-visible {
+    opacity: 1;
+}
+
+.group-room-icon {
+    flex: 0 0 auto;
+    color: var(--navy-300);
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 .history-section {
     flex: 1;
     min-height: 0;
@@ -449,6 +668,152 @@ button {
     background: var(--white);
 }
 
+.app.group-mode .project-status {
+    display: none;
+}
+
+.group-chat-view {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--white);
+}
+
+.group-chat-view[hidden] {
+    display: none !important;
+}
+
+.group-chat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    min-height: 76px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.group-chat-header h1 {
+    margin: 0;
+    color: var(--navy-900);
+    font-size: 18px;
+}
+
+.group-chat-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.group-chat-header p {
+    margin: 5px 0 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.group-chat-close {
+    flex-shrink: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    color: var(--navy-700);
+    background: var(--white);
+    font-size: 12px;
+}
+
+.group-chat-invite {
+    flex-shrink: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--navy-200);
+    border-radius: 9px;
+    color: var(--navy-700);
+    background: var(--navy-50);
+    font-size: 12px;
+}
+
+.group-chat-messages {
+    flex: 1;
+    min-height: 0;
+    padding: 22px 24px;
+    overflow-y: auto;
+    background: #fbfcfe;
+}
+
+.group-chat-empty {
+    margin: 12vh auto 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    text-align: center;
+}
+
+.group-message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: min(780px, 100%);
+    margin: 0 auto 18px;
+    overflow-wrap: anywhere;
+}
+
+.group-message.own {
+    align-items: flex-end;
+}
+
+.group-message-sender {
+    margin-bottom: 5px;
+    color: var(--navy-700);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.group-message-body {
+    max-width: min(78%, 680px);
+    padding: 10px 14px;
+    border-radius: 15px;
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    background: #eef2f7;
+}
+
+.group-message.own .group-message-sender {
+    text-align: right;
+}
+
+.group-message.own .group-message-body {
+    border-bottom-right-radius: 5px;
+    color: #10213c;
+    background: #dbeafe;
+}
+
+.group-message-model {
+    margin-top: 5px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.group-message.ai .group-message-sender {
+    color: #6d55a6;
+}
+
+.group-ai-status {
+    width: min(780px, 100%);
+    margin: 0 auto 14px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.group-message-attachments { display: flex; flex-direction: column; gap: 6px; max-width: min(78%, 680px); margin-top: 6px; }
+.group-message-attachment { display: block; max-width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; color: var(--navy-700); background: #fff; font-size: 12px; overflow-wrap: anywhere; }
+.group-message-attachment-image { display: block; max-width: min(320px, 100%); max-height: 280px; border-radius: 9px; object-fit: contain; }
+.group-message.own .group-message-attachment { background: #f4f8ff; }
+
 .top-bar {
     display: flex;
     align-items: center;
@@ -580,6 +945,10 @@ button {
             transparent 32%
         ),
         var(--white);
+}
+
+.chat-content[hidden] {
+    display: none !important;
 }
 
 .welcome {

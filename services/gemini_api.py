@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 
 from services.provider_tool_schemas import gemini_tool_schemas
-from services.tool_registry import available_tools, execute_tool
+from services.tool_registry import GROUP_CHAT_POLICY, available_tools, execute_tool
 
 from services.token_optimizer import get_output_budget, ANSWER_POLICY, log_usage
 
@@ -33,20 +33,23 @@ FILE_TOOL_POLICY = """
 """
 
 
-def generate_gemini_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None):
+def generate_gemini_answer(history, message, attachment=None, user_id=None, conversation_id=None, on_delta=None, timeout_seconds=None, group_mode=False, group_id=None):
     user_api_key = session.get("api_key")
     api_key = user_api_key or os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY가 설정되지 않았습니다.")
-    client = genai.Client(api_key=api_key)
+    client = (
+        genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)))
+        if timeout_seconds else genai.Client(api_key=api_key)
+    )
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     attachment_text = attachment.get("text", "") if attachment else ""
-    shared_tools = available_tools(attachment_text or None, provider="gemini", gemini_api_key=api_key, attachment=attachment)
+    shared_tools = available_tools(attachment_text or None, provider="gemini", gemini_api_key=api_key, attachment=attachment, group_mode=group_mode)
     declarations = gemini_tool_schemas(shared_tools)
     tool = types.Tool(function_declarations=declarations) if declarations else None
     output_budget = get_output_budget(message, attachment)
     config = types.GenerateContentConfig(
-        system_instruction=SYSTEM_PROMPT + FILE_TOOL_POLICY + ANSWER_POLICY,
+        system_instruction=SYSTEM_PROMPT + FILE_TOOL_POLICY + (GROUP_CHAT_POLICY if group_mode else "") + ANSWER_POLICY,
         max_output_tokens=output_budget,
         tools=[tool] if tool else None,
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
@@ -71,7 +74,7 @@ def generate_gemini_answer(history, message, attachment=None, user_id=None, conv
                "gemini_api_key": api_key, "file_text": attachment_text,
                "attachment": ({"name": attachment.get("name"), "mime_type": attachment.get("mime_type"),
                                "bytes": attachment.get("bytes", b""), "text": attachment_text} if attachment else None),
-               "generated_assets": []}
+               "group_id": group_id, "generated_assets": []}
 
     used_tokens = 0
 

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="여러 생성형 AI 모델을 통합하여 사용하는 ISF AI 플랫폼">
     <title>ISF AI Platform</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat_page.css', v='sidebar-toggle-20261126') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chat_page.css', v='group-room-management-20261127') }}">
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#142b53">
 </head>
@@ -13,6 +13,7 @@
     <div class="app">
         <!-- 사이드바 -->
         <aside class="sidebar" id="appSidebar" aria-hidden="false">
+            <div class="sidebar-personal-panel">
             <div class="brand">
                 <div class="brand-icon">ISF</div>
                 <div class="brand-text">
@@ -37,6 +38,35 @@
                 <p class="sidebar-title">최근 대화</p>
                 <div id="historyList">
                     <p class="empty-message">저장된 대화가 없습니다.</p>
+                </div>
+            </section>
+            </div>
+
+            <section class="group-sidebar-section" aria-label="그룹 대화">
+                <div class="group-sidebar-heading">
+                    <p class="sidebar-title">그룹 대화</p>
+                    <span class="group-private-label">초대 전용</span>
+                </div>
+                <div class="group-action-buttons">
+                    <button type="button" class="group-action-button" id="groupCreateButton">＋ 만들기</button>
+                    <button type="button" class="group-action-button" id="groupJoinToggle">초대 링크 입력</button>
+                </div>
+                <form class="group-join-form" id="groupJoinForm" hidden>
+                    <label class="visually-hidden" for="groupJoinInput">초대 링크</label>
+                    <input id="groupJoinInput" type="url" autocomplete="off" placeholder="초대 링크를 붙여넣으세요">
+                    <button type="submit">참여</button>
+                </form>
+                <div class="group-invite-card" id="groupInviteCard" hidden>
+                    <p>초대 링크 · 10분 동안 유효</p>
+                    <input id="groupInviteUrl" type="text" readonly aria-label="생성된 초대 링크">
+                    <div class="group-invite-card-actions">
+                        <span id="groupInviteCountdown"></span>
+                        <button type="button" id="groupInviteCopy">링크 복사</button>
+                    </div>
+                </div>
+                <p class="group-action-status" id="groupActionStatus" aria-live="polite"></p>
+                <div class="group-room-list" id="groupRoomList">
+                    <p class="empty-message">참여 중인 그룹 대화가 없습니다.</p>
                 </div>
             </section>
 
@@ -157,6 +187,22 @@
                 </div>
             </header>
 
+            <section class="group-chat-view" id="groupChatView" aria-label="그룹 대화 화면" hidden>
+                <header class="group-chat-header">
+                    <div>
+                        <h1 id="groupChatTitle">그룹 대화</h1>
+                        <p id="groupChatSubtitle">참여자들과 실시간으로 대화하세요.</p>
+                    </div>
+                    <div class="group-chat-header-actions">
+                        <button type="button" class="group-chat-invite" id="groupInviteAgain" hidden>초대 링크 만들기</button>
+                        <button type="button" class="group-chat-close" id="groupChatClose">개인 대화로 돌아가기</button>
+                    </div>
+                </header>
+                <div class="group-chat-messages" id="groupChatMessages" aria-live="polite">
+                    <p class="group-chat-empty">메시지를 보내 대화를 시작해 보세요.</p>
+                </div>
+            </section>
+
             <section class="chat-content" id="messages" aria-live="polite">
                 <div class="welcome" id="welcome">
                     <div class="welcome-logo">ISF</div>
@@ -198,7 +244,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-    <script src="{{ url_for('static', filename='js/chat_page.js', v='sidebar-toggle-20261126') }}"></script>
+    <script src="{{ url_for('static', filename='js/chat_page.js', v='group-room-management-20261127') }}"></script>
+    <script src="{{ url_for('static', filename='js/group_chat.js', v='group-room-management-20261127') }}"></script>
 
     <script>
         if ('serviceWorker' in navigator) {
