@@ -47,7 +47,9 @@ let speechAvailable = false;
 let imageGenerationAvailable = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
-    setSidebarCollapsed(sidebarMobileQuery.matches);
+    setSidebarCollapsed(
+        localStorage.getItem('isf-sidebar-collapsed') === 'true'
+    );
     sidebarToggleButton?.addEventListener('click', () => {
         setSidebarCollapsed(!appShell.classList.contains('sidebar-collapsed'));
     });
@@ -63,7 +65,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await checkAuthStatus();
     await loadChatHistory();
-    await restoreActiveConversation();
+    if (sessionStorage.getItem('isf_sidebar_mode') !== 'group') {
+        await restoreActiveConversation();
+    }
     setupProfileMenu();
 
     if (newChatButton) {
@@ -144,7 +148,9 @@ function setSidebarCollapsed(collapsed) {
     if (!appShell || !sidebarElement) return;
 
     appShell.classList.toggle('sidebar-collapsed', collapsed);
-    sidebarElement.setAttribute('aria-hidden', String(collapsed));
+    sidebarElement.setAttribute('aria-hidden', 'false');
+    sidebarElement.classList.toggle('is-collapsed', collapsed);
+    localStorage.setItem('isf-sidebar-collapsed', String(collapsed));
     sidebarToggleButton?.setAttribute('aria-expanded', String(!collapsed));
     sidebarToggleButton?.setAttribute(
         'aria-label',
@@ -381,6 +387,8 @@ async function loadProjects() {
 }
 
 
+let projectsExpanded = false;
+
 function renderProjects() {
     if (!projectList) return;
 
@@ -388,15 +396,19 @@ function renderProjects() {
 
     const allButton = document.createElement('button');
     allButton.type = 'button';
-    allButton.className = 'history-item';
+    allButton.className = 'history-item project-all-item';
     allButton.textContent = '전체 대화';
     allButton.classList.toggle('active', selectedProjectId === null);
     allButton.addEventListener('click', () => selectProject(null));
     projectList.appendChild(allButton);
 
-    projects.forEach((project) => {
+    const visibleProjects = projectsExpanded
+        ? projects
+        : projects.slice(0, 4);
+
+    visibleProjects.forEach((project) => {
         const item = document.createElement('div');
-        item.className = 'history-item';
+        item.className = 'history-item project-folder-item';
 
         const title = document.createElement('span');
         title.className = 'history-title';
@@ -424,6 +436,37 @@ function renderProjects() {
         item.append(title, menu);
         projectList.appendChild(item);
     });
+
+    if (projects.length > 4) {
+        const moreButton = document.createElement('button');
+        moreButton.type = 'button';
+        moreButton.className = 'project-more-button';
+
+        moreButton.setAttribute(
+            'aria-expanded',
+            String(projectsExpanded)
+        );
+
+        moreButton.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="${projectsExpanded
+                    ? 'm6 15 6-6 6 6'
+                    : 'm6 9 6 6 6-6'}"/>
+            </svg>
+            <span>${projectsExpanded
+                ? '\uC811\uAE30'
+                : '\uB354 \uBCF4\uAE30 (' + (projects.length - 4) + ')'}</span>
+        `;
+
+        moreButton.addEventListener('click', () => {
+            projectsExpanded = !projectsExpanded;
+            renderProjects();
+        });
+
+        projectList.appendChild(moreButton);
+    }
 }
 
 function selectProject(projectId) {

@@ -737,7 +737,7 @@ button {
 .group-chat-messages {
     flex: 1;
     min-height: 0;
-    padding: 22px 24px;
+    padding: 24px;
     overflow-y: auto;
     background: #fbfcfe;
 }
@@ -2420,4 +2420,694 @@ button {
     .comparison-grid {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+
+
+.sidebar-personal-panel {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border-bottom: 0;
+}
+
+.sidebar-personal-panel > .history-section {
+    flex: 1 0 auto;
+    overflow: visible;
+}
+
+#projectList,
+#historyList {
+    max-height: none;
+}
+
+.group-sidebar-section {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.group-sidebar-section[hidden] {
+    display: none;
+}
+
+.group-sidebar-mode .sidebar-personal-panel {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-bottom: 0;
+}
+
+
+
+.sidebar-mode-button {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    margin: 8px 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--white);
+    text-align: left;
+}
+
+.sidebar-mode-button:hover {
+    background: rgba(255,255,255,.08);
+}
+
+.sidebar-mode-button svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.app.sidebar-collapsed .sidebar {
+    position: relative;
+    width: 64px;
+    padding: 16px 8px;
+    visibility: visible;
+    transform: none;
+    overflow: visible;
+    border-right-width: 1px;
+}
+
+.app.sidebar-collapsed .sidebar-personal-panel {
+    overflow: hidden;
+}
+
+.app.sidebar-collapsed .group-sidebar-section,
+.app.sidebar-collapsed .sidebar-mode-button span {
+    display: none;
+}
+
+.app.sidebar-collapsed .sidebar-mode-button {
+    justify-content: center;
+    padding: 8px 0;
+}
+
+.app.sidebar-collapsed .sidebar-toggle {
+    display: flex;
+}
+
+.app.sidebar-collapsed .new-chat-button {
+    justify-content: center;
+    padding: 8px 0;
+    gap: 0;
+}
+
+.sidebar-backdrop {
+    display: none;
+}
+
+
+
+
+#projectList .project-all-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 14px 12px;
+    margin-bottom: 24px;
+    position: relative;
+    border: 0;
+    border-radius: 8px;
+    text-align: left;
+    font-weight: 600;
+}
+
+#projectList .project-all-item.active {
+    background: #1c2b40;
+}
+
+#projectList .project-all-item::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -13px;
+    height: 1px;
+    background: #29384c;
+}
+
+#projectList .project-folder-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px;
+}
+
+#projectList .project-folder-item .history-title {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+}
+
+#projectList .project-all-item::before,
+#projectList .project-folder-item::before {
+    content: "";
+    display: block;
+    flex: 0 0 19px;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+}
+
+#projectList .project-all-item::before {
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H4a1 1 0 0 0-1 1v12l4-4h7a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1Z'/%3E%3Cpath d='M18 9h2a1 1 0 0 1 1 1v11l-4-4h-6a1 1 0 0 1-1-1v-1'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#projectList .project-folder-item::before {
+    background: #9cbad3;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'/%3E%3Cpath d='M3 10h18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.project-more-button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    margin: 4px 0 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #9cbad3;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.project-more-button svg {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+}
+
+.project-more-button:hover {
+    background: rgba(255,255,255,.06);
+}
+
+#projectList {
+    padding-bottom: 20px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #29384c;
+}
+
+
+/* Group navigation separator */
+
+.sidebar-mode-button {
+    position: relative;
+    flex-shrink: 0;
+    margin-top: 16px;
+    margin-bottom: 8px;
+    min-height: 42px;
+    padding: 10px 12px;
+}
+
+.sidebar-mode-button::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: rgba(255,255,255,.12);
+}
+
+.sidebar-mode-button::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin-left: auto;
+    margin-right: 4px;
+    border-top: 1.5px solid #91a5bc;
+    border-right: 1.5px solid #91a5bc;
+    transform: rotate(45deg);
+}
+
+.sidebar.is-collapsed .sidebar-mode-button::after,
+.app.sidebar-collapsed .sidebar-mode-button::after {
+    display: none;
+}
+
+.sidebar .sidebar-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    flex-shrink: 0;
+    margin-bottom: 12px;
+}
+
+.sidebar .sidebar-actions #newChatButton,
+.sidebar .sidebar-actions #sidebarModeButton {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: auto;
+    min-width: 0;
+    height: 48px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 6px;
+    border: 1px solid #354154;
+    border-radius: 9px;
+    background: #172235;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 400;
+    white-space: nowrap;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+.sidebar .sidebar-actions button:hover {
+    background: #223047;
+}
+
+.sidebar .sidebar-actions #sidebarModeButton::before,
+.sidebar .sidebar-actions #sidebarModeButton::after {
+    display: none;
+}
+
+.sidebar .sidebar-actions svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.sidebar .sidebar-actions .plus-icon {
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+
+
+.sidebar.is-collapsed .sidebar-actions,
+.app.sidebar-collapsed .sidebar-actions {
+    flex-direction: column;
+}
+
+.sidebar.is-collapsed .sidebar-actions button,
+.app.sidebar-collapsed .sidebar-actions button {
+    flex: 0 0 48px;
+    width: 100%;
+    padding: 0;
+}
+
+.sidebar.is-collapsed #sidebarModeLabel,
+.app.sidebar-collapsed #sidebarModeLabel,
+.sidebar.is-collapsed #newChatButton span:not(.plus-icon),
+.app.sidebar-collapsed #newChatButton span:not(.plus-icon) {
+    display: none;
+}
+
+
+/* Sidebar spacing adjustment */
+
+.sidebar,
+.sidebar-personal-panel,
+.sidebar .sidebar-section,
+.sidebar .history-section,
+#projectList,
+#historyList,
+.group-sidebar-section {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+}
+
+.sidebar::-webkit-scrollbar,
+.sidebar *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.sidebar:not(.is-collapsed) {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.sidebar .sidebar-personal-panel {
+    padding-left: 0;
+    padding-right: 0;
+    gap: 0;
+}
+
+.sidebar .sidebar-actions {
+    width: 100%;
+    gap: 8px;
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+
+.sidebar .sidebar-actions + .sidebar-section {
+    margin-top: 8px;
+    padding-top: 0;
+}
+
+.sidebar .sidebar-section {
+    margin-top: 8px;
+    padding-top: 0;
+}
+
+.sidebar .sidebar-actions #newChatButton,
+.sidebar .sidebar-actions #sidebarModeButton {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    min-height: 44px;
+}
+
+.sidebar.is-collapsed,
+.app.sidebar-collapsed .sidebar {
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.sidebar.is-collapsed .sidebar-actions button,
+.app.sidebar-collapsed .sidebar-actions button {
+    flex: 0 0 44px;
+    width: 100%;
+}
+
+
+.group-landing {
+    display: none;
+}
+
+.app.group-sidebar-mode:not(.group-mode) .group-landing {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 24px;
+}
+
+.group-landing-icon {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: #edf3f9;
+    color: #315c88;
+}
+
+.group-landing-icon svg {
+    width: 32px;
+    height: 32px;
+}
+
+.group-landing h1 {
+    margin: 8px 0 0;
+    font-size: 26px;
+    color: #142239;
+}
+
+.group-landing p {
+    margin: 0;
+    font-size: 14px;
+    color: #71849a;
+}
+
+
+
+.sidebar .sidebar-actions #sidebarModeButton[aria-pressed="true"] {
+    background: #29435f;
+    border-color: #45617d;
+}
+
+.app.group-sidebar-mode .sidebar-actions #newChatButton {
+    display: flex;
+}
+
+
+.app.group-sidebar-mode .sidebar-personal-panel > .sidebar-section {
+    display: none;
+}
+
+.app.group-sidebar-mode .sidebar-personal-panel {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+}
+
+.app.group-sidebar-mode .sidebar-actions {
+    display: flex;
+}
+
+.app.group-sidebar-mode .sidebar-actions #newChatButton,
+.app.group-sidebar-mode .sidebar-actions #sidebarModeButton {
+    display: flex;
+    flex: 1 1 0;
+}
+
+.app.group-sidebar-mode .group-sidebar-section:not([hidden]) {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.app.group-sidebar-mode:not(.group-mode) #groupLanding {
+    display: flex !important;
+    flex: 1 1 auto;
+    min-height: 300px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+}
+
+.app.group-sidebar-mode:not(.group-mode) #messages {
+    display: none !important;
+}
+
+
+
+.app.group-sidebar-mode .project-status {
+    display: none;
+}
+
+.app.group-sidebar-mode.sidebar-collapsed .group-sidebar-section {
+    display: none;
+}
+
+.app.group-sidebar-mode.sidebar-collapsed .sidebar-actions {
+    flex-direction: column;
+}
+
+.app.group-sidebar-mode.sidebar-collapsed .sidebar-actions button {
+    flex: 0 0 44px;
+}
+
+#projectList,
+#projectList *,
+#historyList,
+#historyList * {
+    cursor: pointer;
+}
+
+#projectList input,
+#historyList input {
+    cursor: text;
+}
+
+.app.group-sidebar-mode:not(.group-mode) .composer-section {
+    display: none !important;
+}
+
+.app.group-mode .group-chat-messages {
+    background:
+        radial-gradient(
+            circle at 50% 15%,
+            rgba(55, 108, 168, 0.06),
+            transparent 32%
+        ),
+        var(--white);
+}
+
+.app.group-mode .group-message.own .group-message-body {
+    background: #e5ecf4;
+    color: var(--text-primary);
+    border-bottom-right-radius: 5px;
+}
+
+.app.group-mode .group-message.ai .group-message-body {
+    background: transparent;
+    padding: 0;
+    max-width: 100%;
+    border-radius: 0;
+}
+
+.app.group-mode .group-message.ai .group-message-sender {
+    color: var(--text-secondary);
+}
+
+.app.group-mode .group-message-model {
+    font-size: 11px;
+    letter-spacing: normal;
+}
+
+.app.group-mode .multi-model-toggle {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.app.group-sidebar-mode:not(.group-mode) .composer-section {
+    display: none !important;
+}
+
+/* Group sidebar layout */
+.app.group-sidebar-mode #groupCreateButton {
+    display: none !important;
+}
+
+.app.group-sidebar-mode #groupJoinToggle {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 10px;
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    color: #dce7f3;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+#groupJoinToggle::before {
+    content: "";
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#groupJoinToggle:hover {
+    background: #20334b;
+}
+
+#groupRoomList {
+    border-top: 1px solid rgba(255,255,255,.1);
+    margin-top: 12px;
+    padding-top: 12px;
+}
+
+#groupRoomList::before {
+    content: "그룹 대화 목록";
+    display: block;
+    padding: 0 10px 8px;
+    font-size: 12px;
+    color: #8fa9c4;
+}
+
+.group-room-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: 7px;
+}
+
+.group-room-button {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    padding: 9px 34px 9px 10px;
+    gap: 9px;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.group-room-icon,
+.group-room-icon svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.group-room-item .group-room-menu-button {
+    position: absolute;
+    right: 5px;
+    background: transparent;
+    color: #9eb2c9;
+    border: 0;
+}
+
+.group-room-item .group-room-menu-button:hover {
+    background: rgba(255,255,255,.08);
+    color: #fff;
+}
+
+
+#groupJoinForm:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 2px;
+    box-sizing: border-box;
+}
+
+#groupJoinInput {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    outline: none;
+}
+
+#groupJoinInput:focus {
+    border-color: #7296bb;
+    box-shadow: inset 0 0 0 1px #7296bb;
+}
+
+#groupJoinForm button {
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 12px;
+    box-sizing: border-box;
+}
+
+#groupInviteCard {
+    width: 100%;
+    min-width: 0;
+    padding: 10px;
+    box-sizing: border-box;
+}
+
+#groupInviteUrl {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    text-overflow: ellipsis;
+}
+
+#groupRoomList::before {
+    content: "그룹 대화 목록";
 }

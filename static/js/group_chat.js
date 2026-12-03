@@ -26,7 +26,42 @@
     const defaultSyncText = syncStatus?.textContent || '';
     const groupSyncText = '그룹 메시지는 서버에 바로 저장됩니다. AI를 부르려면 @AI로 시작하세요.';
 
+    
+    const personalPanel = document.querySelector('.sidebar-personal-panel');
+    const groupPanel = document.querySelector('.group-sidebar-section');
+    const modeButton = document.getElementById('sidebarModeButton');
+    const modeLabel = document.getElementById('sidebarModeLabel');
+    let groupSidebarMode = false;
+
+    
+    function setSidebarMode(enabled) {
+        groupSidebarMode = enabled;
+        sessionStorage.setItem(
+            'isf_sidebar_mode',
+            enabled ? 'group' : 'personal'
+        );
+
+        app.classList.toggle('group-sidebar-mode', enabled);
+        groupPanel.hidden = !enabled;
+        const newChat = document.getElementById('newChatButton');
+        const label = newChat?.querySelector('span:last-child');
+        if (label) {
+            label.textContent = enabled
+                ? '\uC0C8 \uADF8\uB8F9'
+                : '\uC0C8 \uB300\uD654';
+            newChat.title = label.textContent;
+        }
+
+
+        modeLabel.textContent = enabled
+            ? '\uAC1C\uC778 AI \uB300\uD654'
+            : '\uADF8\uB8F9 \uB300\uD654';
+        modeButton.title = modeLabel.textContent;
+        modeButton.setAttribute('aria-pressed', String(enabled));
+    }
+
     let activeGroup = null;
+    
     let pollTimer = null;
     let countdownTimer = null;
     let lastMessageId = 0;
@@ -34,7 +69,35 @@
     const seenMessageIds = new Set();
 
     document.addEventListener('DOMContentLoaded', () => {
+        
+        const savedSidebarMode = sessionStorage.getItem('isf_sidebar_mode');
+
+        setSidebarMode(savedSidebarMode === 'group');
+
+
+
+        
+        document.getElementById('newChatButton')
+            ?.addEventListener('click', (event) => {
+                if (!groupSidebarMode) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                createButton?.click();
+            }, true);
+
+modeButton?.addEventListener('click', () => {
+            if (groupSidebarMode) {
+                closeGroupChat();
+            } else {
+                setSidebarMode(true);
+                if (app.classList.contains('sidebar-collapsed')) {
+                    document.getElementById('sidebarToggleButton')?.click();
+                }
+            }
+        });
+
         createButton?.addEventListener('click', createGroup);
+    
         joinToggle?.addEventListener('click', () => {
             joinForm.hidden = !joinForm.hidden;
             if (!joinForm.hidden) joinInput?.focus();
@@ -47,6 +110,7 @@
 
         const inviteFromUrl = new URLSearchParams(window.location.search).get('group_invite');
         if (inviteFromUrl && joinInput) {
+            setSidebarMode(true);
             joinInput.value = window.location.href;
             joinForm.hidden = false;
             setActionStatus('초대 링크를 확인한 뒤 참여 버튼을 눌러 주세요.');
@@ -82,7 +146,17 @@
         if (!roomList) return;
         try {
             const result = await apiFetch('/api/groups');
-            renderGroups(result.groups || []);
+            const groups = result.groups || [];
+            renderGroups(groups);
+
+            const savedId = sessionStorage.getItem('isf_active_group_id');
+
+            if (groupSidebarMode && !activeGroup && savedId) {
+                const savedGroup = groups.find(
+                    group => String(group.id) === savedId
+                );
+                if (savedGroup) await openGroup(savedGroup);
+            }
         } catch (error) {
             setActionStatus(error.message);
         }
@@ -114,7 +188,7 @@
             button.setAttribute('aria-current', String(activeGroup?.id === group.id));
             const icon = document.createElement('span');
             icon.className = 'group-room-icon';
-            icon.textContent = '◉';
+            icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
             const name = document.createElement('span');
             name.className = 'group-room-name';
             name.textContent = group.name;
@@ -336,7 +410,9 @@
     }
 
     async function openGroup(group) {
+        setSidebarMode(true);
         activeGroup = group;
+        sessionStorage.setItem('isf_active_group_id', String(group.id));
         clearInterval(pollTimer);
         seenMessageIds.clear();
         lastMessageId = 0;
@@ -520,6 +596,8 @@
     }
 
     function closeGroupChat() {
+        sessionStorage.removeItem('isf_active_group_id');
+        setSidebarMode(false);
         activeGroup = null;
         clearInterval(pollTimer);
         pollTimer = null;
