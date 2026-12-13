@@ -6,6 +6,7 @@
         users: [],
         conversations: [],
         groups: [],
+        messageSearchResults: [],
         selectedUserId: null,
         selectedConversationId: null,
         selectedGroupId: null,
@@ -18,6 +19,7 @@
         conversationRequestId: 0,
         detailRequestId: 0,
         groupRequestId: 0,
+        messageSearchRequestId: 0,
     };
 
     const el = {
@@ -25,6 +27,7 @@
         usersPanel: document.querySelector('.users-panel'),
         directMode: document.getElementById('adminDirectMode'),
         groupMode: document.getElementById('adminGroupMode'),
+        searchMode: document.getElementById('adminSearchMode'),
         userSearch: document.getElementById('userSearch'),
         usersList: document.getElementById('usersList'),
         userCount: document.getElementById('userCount'),
@@ -32,6 +35,10 @@
         conversationHeading: document.getElementById('conversationHeading'),
         conversationCount: document.getElementById('conversationCount'),
         conversationSearch: document.getElementById('conversationSearch'),
+        messageSearchOptions: document.getElementById('messageSearchOptions'),
+        messageSearchScope: document.getElementById('messageSearchScope'),
+        messageSearchButton: document.getElementById('messageSearchButton'),
+        messageSearchHint: document.getElementById('messageSearchHint'),
         sortSelect: document.getElementById('sortSelect'),
         modelFilter: document.getElementById('modelFilter'),
         filterRow: document.querySelector('.filter-row'),
@@ -247,6 +254,53 @@
         }).join('');
     }
 
+    function renderMessageSearchResults(data) {
+        const results = Array.isArray(data.results) ? data.results : [];
+        state.messageSearchResults = results;
+        el.conversationCount.textContent = String(results.length);
+        el.messageSearchHint.textContent = data.notice
+            || '키워드와 의미를 함께 검색합니다. 검색 결과를 선택하면 해당 대화를 확인할 수 있습니다.';
+
+        if (!results.length) {
+            el.conversationsList.innerHTML = '<div class="empty-state">검색 결과가 없습니다. 다른 표현으로 다시 검색해 보세요.</div>';
+            return;
+        }
+
+        el.conversationsList.innerHTML = results.map((result, index) => {
+            const isGroup = result.kind === 'group';
+            const kindLabel = isGroup ? '그룹' : '1:1';
+            const matchLabel = result.match_type === 'both'
+                ? '키워드 + 의미'
+                : result.match_type === 'semantic' ? '의미 유사' : '키워드 일치';
+            const ownerLabel = isGroup
+                ? (result.sender_name || '참여자')
+                : `${result.username || '사용자'}${result.email ? ` · ${result.email}` : ''}`;
+            const similarityLabel = result.similarity !== null && result.similarity !== undefined
+                && Number.isFinite(Number(result.similarity))
+                ? `유사도 ${Number(result.similarity).toFixed(2)}`
+                : '';
+            return `
+                <button type="button" class="conversation-card search-result-card"
+                        data-search-result-index="${index}">
+                    <span class="conversation-card-title">${escapeHTML(result.title || (isGroup ? `그룹 대화 ${result.group_id}` : '새 대화'))}</span>
+                    <span class="search-result-byline">${escapeHTML(ownerLabel)} · ${kindLabel}</span>
+                    <span class="conversation-preview">${escapeHTML(result.match_text || '일치한 메시지 내용이 없습니다.')}</span>
+                    <span class="conversation-card-bottom">
+                        <span class="search-result-tags">
+                            <span class="search-result-tag ${isGroup ? 'group' : 'direct'}">${kindLabel}</span>
+                            <span class="search-result-tag match">${matchLabel}</span>
+                        </span>
+                        <span class="conversation-date">${escapeHTML(dateTimeLabel(result.created_at) || '')}</span>
+                    </span>
+                    <span class="conversation-card-meta">
+                        <span>${escapeHTML(similarityLabel)}</span>
+                        <span>대화 내용 보기</span>
+                    </span>
+                </button>
+            `;
+        }).join('');
+    }
+
     function renderGroupDetail(data) {
         const group = data.group || {};
         const participants = Array.isArray(data.participants) ? data.participants : [];
@@ -260,7 +314,7 @@
             <span class="meta-chip">그룹 생성 ${escapeHTML(dateTimeLabel(group.created_at) || '-')}</span>
             <span class="meta-chip">최근 업데이트 ${escapeHTML(dateTimeLabel(group.updated_at) || '-')}</span>
             <span class="meta-chip">참여자 ${participants.length}명</span>
-            <span class="meta-chip">메시지 ${Number(group.message_count || messages.length)}개${group.shown_message_count < group.message_count ? ` · 최근 ${group.shown_message_count}개 표시` : ''}</span>
+            <span class="meta-chip">메시지 ${Number(group.message_count || messages.length)}개${group.shown_message_count < group.message_count ? ` · ${group.shown_message_count}개 표시` : ''}</span>
             ${models.map((model) => `<span class="meta-chip">${escapeHTML(model)}</span>`).join('')}
         `;
         if (!messages.length) {
@@ -286,7 +340,7 @@
                 return `<a class="attachment-note" href="/api/admin/group-attachments/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">▧ ${escapeHTML(attachment.name || '첨부파일')}</a>`;
             }).join('');
             return `${divider}
-                <article class="message-row ${role}">
+                <article class="message-row ${role}" data-message-id="${escapeHTML(message.id)}">
                     <div class="message-author"><span>${escapeHTML(author)}</span>${model}</div>
                     <div class="message-bubble">${escapeHTML(message.content || '')}</div>
                     ${attachmentHtml}
@@ -328,7 +382,7 @@
 
         const parts = [];
         let previousDate = '';
-        messages.forEach((message) => {
+        messages.forEach((message, messageIndex) => {
             if (!message || typeof message !== 'object') return;
             const created = parseDate(message.created_at);
             const day = created ? created.toLocaleDateString('ko-KR', {
@@ -355,7 +409,7 @@
             ).join('');
 
             parts.push(`
-                <article class="message-row ${role}">
+                <article class="message-row ${role}" data-message-index="${messageIndex}">
                     <div class="message-author">
                         <span>${escapeHTML(author)}</span>
                         ${provider ? `<span class="author-model">${escapeHTML(provider + model)}</span>` : ''}
@@ -395,7 +449,7 @@
 
         try {
             const data = await apiGet(`/api/admin/users?q=${encodeURIComponent(search)}`);
-            if (requestId !== state.userRequestId) return;
+            if (requestId !== state.userRequestId || state.mode !== 'direct') return;
             const users = Array.isArray(data.users) ? data.users : [];
             const previousId = preserveSelection ? state.selectedUserId : null;
             renderUsers(users);
@@ -411,24 +465,56 @@
                 showDetailEmpty('사용자를 찾을 수 없습니다.');
             }
         } catch (error) {
-            if (requestId !== state.userRequestId) return;
+            if (requestId !== state.userRequestId || state.mode !== 'direct') return;
             el.usersList.innerHTML = `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
             el.userListCaption.textContent = '조회 실패';
         }
     }
 
     function setMode(mode) {
-        state.mode = mode === 'groups' ? 'groups' : 'direct';
+        const previousMode = state.mode;
+        state.mode = mode === 'groups' || mode === 'search' ? mode : 'direct';
+        if (previousMode !== state.mode) {
+            window.clearTimeout(state.conversationSearchTimer);
+            state.detailRequestId += 1;
+            state.conversationRequestId += 1;
+            state.groupRequestId += 1;
+            state.messageSearchRequestId += 1;
+            el.messageSearchButton.disabled = false;
+        }
         const groups = state.mode === 'groups';
-        el.workspace?.classList.toggle('group-mode', groups);
-        el.usersPanel?.classList.toggle('is-hidden', groups);
-        el.filterRow?.classList.toggle('is-hidden', groups);
-        el.selectedUserStrip?.classList.toggle('is-hidden', groups);
-        el.directMode?.classList.toggle('active', !groups);
+        const search = state.mode === 'search';
+        el.workspace?.classList.toggle('group-mode', groups || search);
+        el.usersPanel?.classList.toggle('is-hidden', groups || search);
+        el.filterRow?.classList.toggle('is-hidden', groups || search);
+        el.selectedUserStrip?.classList.toggle('is-hidden', groups || search);
         el.groupMode?.classList.toggle('active', groups);
-        el.directMode?.setAttribute('aria-selected', String(!groups));
+        el.searchMode?.classList.toggle('active', search);
+        el.directMode?.classList.toggle('active', !groups && !search);
+        el.directMode?.setAttribute('aria-selected', String(!groups && !search));
         el.groupMode?.setAttribute('aria-selected', String(groups));
-        el.conversationSearch.placeholder = groups ? '그룹 이름 또는 참여자 검색' : '대화 제목 검색';
+        el.searchMode?.setAttribute('aria-selected', String(search));
+        el.messageSearchOptions.hidden = !search;
+        el.messageSearchHint.hidden = !search;
+        el.conversationSearch.placeholder = search
+            ? '메시지 내용 검색'
+            : groups ? '그룹 이름 또는 참여자 검색' : '대화 제목 검색';
+
+        if (search) {
+            if (previousMode !== 'search') {
+                el.conversationSearch.value = '';
+                state.messageSearchResults = [];
+                el.conversationCount.textContent = '0';
+                el.conversationsList.innerHTML = '<div class="empty-state">검색어를 입력하고 검색을 눌러 주세요.</div>';
+                showDetailEmpty('검색 결과를 선택하면 대화 내용을 확인할 수 있습니다.');
+            }
+            document.querySelector('.conversation-heading .eyebrow').textContent = 'MESSAGE SEARCH';
+            el.conversationHeading.textContent = '메시지 검색 결과';
+            el.userListCaption.textContent = '의미 + 키워드';
+            return;
+        }
+
+        if (previousMode === 'search') el.conversationSearch.value = '';
         if (groups) {
             document.querySelector('.conversation-heading .eyebrow').textContent = 'GROUP CHATS';
             el.conversationHeading.textContent = '그룹 대화 목록';
@@ -468,6 +554,113 @@
             if (requestId !== state.groupRequestId) return;
             el.conversationsList.innerHTML = `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
         }
+    }
+
+    async function loadMessageSearch() {
+        if (el.messageSearchButton.disabled) return;
+        const query = el.conversationSearch.value.trim();
+        const requestId = ++state.messageSearchRequestId;
+        if (query.length < 2) {
+            el.conversationCount.textContent = '0';
+            el.conversationsList.innerHTML = '<div class="empty-state">검색어를 두 글자 이상 입력해 주세요.</div>';
+            return;
+        }
+
+        el.messageSearchButton.disabled = true;
+        el.conversationsList.innerHTML = '<div class="loading-state"><span class="spinner"></span> 키워드와 의미를 검색하는 중입니다.</div>';
+        el.conversationCount.textContent = '…';
+        try {
+            const params = new URLSearchParams({
+                q: query,
+                scope: el.messageSearchScope.value,
+            });
+            const data = await apiGet(`/api/admin/search/messages?${params}`);
+            if (requestId !== state.messageSearchRequestId || state.mode !== 'search') return;
+            renderMessageSearchResults(data);
+        } catch (error) {
+            if (requestId !== state.messageSearchRequestId || state.mode !== 'search') return;
+            el.conversationCount.textContent = '0';
+            el.conversationsList.innerHTML = `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
+        } finally {
+            if (requestId === state.messageSearchRequestId) {
+                el.messageSearchButton.disabled = false;
+            }
+        }
+    }
+
+    async function openMessageSearchResult(index) {
+        const result = state.messageSearchResults[index];
+        if (!result) return;
+        const requestId = ++state.detailRequestId;
+        state.currentConversation = null;
+        state.currentGroup = null;
+        el.detailTitle.textContent = '대화를 불러오는 중입니다.';
+        el.detailSubtitle.textContent = '';
+        el.detailMeta.hidden = true;
+        el.exportButton.disabled = true;
+        el.messagesArea.innerHTML = '<div class="loading-state"><span class="spinner"></span> 검색된 대화를 불러오는 중입니다.</div>';
+
+        try {
+            const isGroup = result.kind === 'group';
+            const url = isGroup
+                ? `/api/admin/groups/${Number(result.group_id)}?focus_message_id=${encodeURIComponent(result.message_id)}`
+                : `/api/admin/conversations/${Number(result.conversation_id)}`;
+            const data = await apiGet(url);
+            if (requestId !== state.detailRequestId || state.mode !== 'search') return;
+
+            if (isGroup) {
+                renderGroupDetail(data);
+                const messageId = Number(result.message_id);
+                const row = Number.isSafeInteger(messageId)
+                    ? el.messagesArea.querySelector(`[data-message-id="${messageId}"]`)
+                    : null;
+                focusSearchHit(row);
+                if (!row && result.message_id) {
+                    el.detailSubtitle.textContent += ' · 일치한 메시지는 현재 표시된 범위 밖에 있습니다.';
+                }
+            } else {
+                renderMessages(data);
+                focusDirectSearchHit(result, data);
+            }
+            el.detailSubtitle.textContent += ' · 메시지 검색 결과';
+        } catch (error) {
+            if (requestId !== state.detailRequestId || state.mode !== 'search') return;
+            showDetailEmpty(error.message, true);
+        }
+    }
+
+    function focusSearchHit(row) {
+        if (!row) return;
+        row.classList.add('search-hit-highlight');
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+
+    function focusDirectSearchHit(result, data) {
+        const matchText = normalizeSearchText(result.match_context || result.match_text);
+        const messages = Array.isArray(data.messages) ? data.messages.filter((message) =>
+            message && typeof message === 'object' && ['user', 'assistant'].includes(message.role)
+        ) : [];
+        let bestIndex = -1;
+        let bestLength = 0;
+        messages.forEach((message, index) => {
+            const content = typeof message.content === 'string'
+                ? message.content
+                : (message.content == null ? '' : JSON.stringify(message.content));
+            [content, message.attachment_text].forEach((candidate) => {
+                const normalized = normalizeSearchText(candidate);
+                if (normalized.length >= 8 && normalized.length > bestLength && matchText.includes(normalized)) {
+                    bestIndex = index;
+                    bestLength = normalized.length;
+                }
+            });
+        });
+        if (bestIndex >= 0) {
+            focusSearchHit(el.messagesArea.querySelector(`[data-message-index="${bestIndex}"]`));
+        }
+    }
+
+    function normalizeSearchText(value) {
+        return String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('ko-KR');
     }
 
     async function selectGroup(groupId) {
@@ -514,7 +707,7 @@
 
         try {
             const data = await apiGet(`/api/admin/users/${state.selectedUserId}/conversations?${params}`);
-            if (requestId !== state.conversationRequestId) return;
+            if (requestId !== state.conversationRequestId || state.mode !== 'direct') return;
             const conversations = Array.isArray(data.conversations) ? data.conversations : [];
             renderConversations(conversations);
 
@@ -530,7 +723,7 @@
                 showDetailEmpty('대화를 선택해 주세요.');
             }
         } catch (error) {
-            if (requestId !== state.conversationRequestId) return;
+            if (requestId !== state.conversationRequestId || state.mode !== 'direct') return;
             el.conversationsList.innerHTML = `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
         }
     }
@@ -549,17 +742,17 @@
 
         try {
             const data = await apiGet(`/api/admin/conversations/${numericId}`);
-            if (requestId !== state.detailRequestId) return;
+            if (requestId !== state.detailRequestId || state.mode !== 'direct') return;
             renderMessages(data);
         } catch (error) {
-            if (requestId !== state.detailRequestId) return;
+            if (requestId !== state.detailRequestId || state.mode !== 'direct') return;
             showDetailEmpty(error.message, true);
         }
     }
 
     function exportConversation() {
         const data = state.currentConversation;
-        if (state.mode === 'groups' && state.currentGroup?.group) {
+        if ((state.mode === 'groups' || state.mode === 'search') && state.currentGroup?.group) {
             const groupData = state.currentGroup;
             const group = groupData.group;
             const participants = Array.isArray(groupData.participants) ? groupData.participants : [];
@@ -637,6 +830,11 @@
     });
 
     el.conversationsList.addEventListener('click', (event) => {
+        const searchButton = event.target.closest('[data-search-result-index]');
+        if (searchButton && state.mode === 'search') {
+            void openMessageSearchResult(Number(searchButton.dataset.searchResultIndex));
+            return;
+        }
         const groupButton = event.target.closest('[data-group-id]');
         if (groupButton && state.mode === 'groups') {
             selectGroup(groupButton.dataset.groupId);
@@ -648,6 +846,8 @@
 
     el.directMode?.addEventListener('click', () => setMode('direct'));
     el.groupMode?.addEventListener('click', () => setMode('groups'));
+    el.searchMode?.addEventListener('click', () => setMode('search'));
+    el.messageSearchButton?.addEventListener('click', () => void loadMessageSearch());
 
     el.userSearch.addEventListener('input', () => {
         window.clearTimeout(state.userSearchTimer);
@@ -655,11 +855,19 @@
     });
 
     el.conversationSearch.addEventListener('input', () => {
+        if (state.mode === 'search') return;
         window.clearTimeout(state.conversationSearchTimer);
         state.conversationSearchTimer = window.setTimeout(() => {
             if (state.mode === 'groups') loadGroups({ autoSelect: true });
             else loadConversations({ autoSelect: true });
         }, 220);
+    });
+
+    el.conversationSearch.addEventListener('keydown', (event) => {
+        if (state.mode === 'search' && event.key === 'Enter') {
+            event.preventDefault();
+            void loadMessageSearch();
+        }
     });
 
     el.sortSelect.addEventListener('change', () => loadConversations({ autoSelect: true }));
@@ -671,7 +879,7 @@
         const editing = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
         if (event.key === '/' && !editing) {
             event.preventDefault();
-            if (state.mode === 'groups') el.conversationSearch.focus();
+            if (state.mode === 'groups' || state.mode === 'search') el.conversationSearch.focus();
             else el.userSearch.focus();
         }
         if (event.key === 'Escape' && target === el.userSearch) {

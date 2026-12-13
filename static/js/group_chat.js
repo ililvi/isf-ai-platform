@@ -461,7 +461,11 @@ modeButton?.addEventListener('click', () => {
             if (!activeGroup || Number(activeGroup.id) !== Number(requestedGroupId)) return;
             setGroupStatus('');
             if (initial) groupMessages.replaceChildren();
-            (result.messages || []).forEach(appendMessageOnce);
+            const shouldFollowMessages = initial || isNearBottom(groupMessages);
+            let appendedMessage = false;
+            (result.messages || []).forEach((message) => {
+                if (appendMessageOnce(message)) appendedMessage = true;
+            });
             updateAiStatus(result.active_jobs || []);
             if (result.group) {
                 activeGroup = result.group;
@@ -477,7 +481,7 @@ modeButton?.addEventListener('click', () => {
                     if (openButton) openButton.title = result.group.name;
                 }
             }
-            if (initial || (result.messages || []).length) {
+            if (initial || (appendedMessage && shouldFollowMessages)) {
                 groupMessages.scrollTop = groupMessages.scrollHeight;
             }
         } finally {
@@ -487,7 +491,7 @@ modeButton?.addEventListener('click', () => {
 
     function appendMessageOnce(message) {
         const id = Number(message.id);
-        if (seenMessageIds.has(id)) return;
+        if (seenMessageIds.has(id)) return false;
         seenMessageIds.add(id);
         lastMessageId = Math.max(lastMessageId, id);
         groupMessages.querySelector('.group-chat-empty')?.remove();
@@ -536,6 +540,11 @@ modeButton?.addEventListener('click', () => {
         const indicator = groupMessages.querySelector('.group-ai-status');
         if (indicator) indicator.before(row);
         else groupMessages.append(row);
+        return true;
+    }
+
+    function isNearBottom(element, threshold = 96) {
+        return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
     }
 
     function updateAiStatus(jobs) {

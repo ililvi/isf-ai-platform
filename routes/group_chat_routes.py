@@ -580,12 +580,16 @@ def create_group_room():
             created_at=now,
             expires_at=now + timedelta(minutes=INVITE_LIFETIME_MINUTES),
         ))
-        db.session.commit()
-        return jsonify({
+        # Build the response while the transaction is still open. If the
+        # database schema is behind (for example, missing group_members.is_pinned),
+        # the whole creation can then roll back instead of leaving an orphan room.
+        result = {
             "group": _room_json(room, user.id),
             "invite_url": f"{request.host_url.rstrip('/')}/?group_invite={raw_token}",
             "expires_at": _iso(now + timedelta(minutes=INVITE_LIFETIME_MINUTES)),
-        }), 201
+        }
+        db.session.commit()
+        return jsonify(result), 201
     except Exception:
         db.session.rollback()
         current_app.logger.exception("그룹 대화 생성 오류")

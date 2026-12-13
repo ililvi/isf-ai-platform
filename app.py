@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from flask import Flask, request, session, jsonify, send_from_directory
 from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from extensions import db, migrate
 
@@ -12,6 +13,11 @@ load_dotenv()
 
 def create_app():
     app = Flask(__name__, template_folder='.', static_folder='static')
+
+    # Tailscale Funnel is the single reverse proxy in front of this app. Trust
+    # its forwarded host/proto so absolute invite URLs use the public HTTPS URL
+    # instead of the local HTTP address (127.0.0.1:5000).
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=1)
 
     app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'development_only_change_me')
     app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
