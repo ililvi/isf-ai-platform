@@ -3122,3 +3122,155 @@ button {
 .comparison-select-button {
     flex-shrink: 0;
 }
+
+
+
+/* 드래그해서 선택한 AI 답변의 실제 첨부 내용을 파일 미리보기처럼 표시 */
+.selection-reference-container[hidden] {
+    display: none !important;
+}
+
+.selection-reference-container {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 2px 0 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--navy-200);
+    border-radius: 13px;
+    color: var(--text-primary);
+    background: var(--navy-50);
+}
+
+.selection-reference-header,
+.selection-reference-heading {
+    display: flex;
+    align-items: center;
+}
+
+.selection-reference-header {
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.selection-reference-heading {
+    min-width: 0;
+    gap: 6px;
+}
+
+.selection-reference-icon {
+    flex: 0 0 auto;
+    color: var(--navy-600);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.selection-reference-label {
+    color: var(--navy-800);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.selection-reference-meta {
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.selection-reference-text {
+    display: block;
+    max-height: 104px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 7px 9px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 8px;
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+
+.clear-selection-reference-button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--text-secondary);
+    background: transparent;
+    font-size: 19px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.clear-selection-reference-button:hover,
+.clear-selection-reference-button:focus-visible {
+    outline: none;
+    color: var(--text-primary);
+    background: rgba(100, 116, 139, 0.14);
+}
+
+/* AI 답변에서 텍스트를 선택했을 때 표시되는 빠른 질문 메뉴 */
+.selection-ask-menu[hidden] {
+    display: none !important;
+}
+
+.selection-ask-menu {
+    position: fixed;
+    z-index: 20000;
+    display: block;
+    max-width: calc(100vw - 24px);
+    padding: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    background: #202124;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+    color: #f8f9fa;
+    box-sizing: border-box;
+}
+
+.selection-ask-menu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 15px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.selection-ask-menu-button:hover,
+.selection-ask-menu-button:focus-visible {
+    outline: none;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 600px) {
+    .selection-ask-menu {
+        max-width: calc(100vw - 20px);
+    }
+
+    .selection-ask-menu-button {
+        min-height: 44px;
+        padding: 0 14px;
+        font-size: 14px;
+    }
+}

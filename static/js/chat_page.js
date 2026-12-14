@@ -16,6 +16,10 @@ const imageGenerationButton = document.getElementById('imageGenerationButton');
 const imageGenerationHint = document.getElementById('imageGenerationHint');
 const removeFileBtn = document.getElementById('removeFileBtn');
 const syncStatus = document.getElementById('syncStatus');
+const selectionReferenceContainer = document.getElementById('selectionReferenceContainer');
+const selectionReferenceTextElement = document.getElementById('selectionReferenceText');
+const selectionReferenceMetaElement = document.getElementById('selectionReferenceMeta');
+const clearSelectionReferenceButton = document.getElementById('clearSelectionReferenceButton');
 const projectList = document.getElementById('projectList');
 const currentProjectElement = document.getElementById('currentProject');
 const appShell = document.querySelector('.app');
@@ -45,6 +49,11 @@ let cacheDbPromise = null;
 let syncInFlight = null;
 let speechAvailable = false;
 let imageGenerationAvailable = false;
+let selectionAskMenu = null;
+let selectionAskMenuButton = null;
+let selectionAskTimer = null;
+let selectedTextForAsk = '';
+let selectedReferenceText = '';
 
 document.addEventListener('DOMContentLoaded', async () => {
     setSidebarCollapsed(
@@ -69,6 +78,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         await restoreActiveConversation();
     }
     setupProfileMenu();
+    setupSelectionAskMenu();
+    clearSelectionReferenceButton?.addEventListener('click', clearSelectionReference);
 
     if (newChatButton) {
         newChatButton.addEventListener('click', startNewChat);
@@ -706,6 +717,7 @@ async function startNewChat() {
     setActiveConversationKey();
     createWelcomeScreen();
     clearSelectedFile();
+    clearSelectionReference();
 
     if (messageInput) {
         messageInput.value = '';
@@ -850,10 +862,11 @@ async function consumeChatEventStream(response, onDelta, onMeta, onImageEvent) {
     return finalPayload;
 }
 
-function createStreamingAssistantMessage() {
+function createStreamingAssistantMessage(provider = '') {
     if (!messages) return null;
     const article = document.createElement('article');
     article.className = 'message assistant streaming-message';
+    if (provider) article.dataset.provider = normalizeAiProvider(provider);
 
     const content = document.createElement('div');
     content.className = 'message-content';
@@ -880,7 +893,9 @@ async function handleSendMessage(event) {
 
     if (window.isGroupChatActive?.()) {
         if (!messageInput || isSending) return;
-        const text = messageInput.value.trim();
+        const draftText = messageInput.value.trim();
+        const referenceText = selectedReferenceText;
+        const text = buildMessageWithSelectionReference(draftText, referenceText);
         const attachment = selectedFile;
         if (!text && !attachment) return;
         const imageGenerationRequest = imageGenerationMode;
@@ -904,6 +919,7 @@ async function handleSendMessage(event) {
             messageInput.value = '';
             messageInput.style.height = '34px';
             clearSelectedFile();
+            clearSelectionReference();
             if (imageGenerationRequest) setImageGenerationMode(false);
         } catch (error) {
             setSyncStatus(error.message || '그룹 메시지를 보내지 못했습니다.');
@@ -917,7 +933,9 @@ async function handleSendMessage(event) {
 
     if (!messageInput || !messages || isSending) return;
 
-    const text = messageInput.value.trim();
+    const draftText = messageInput.value.trim();
+    const referenceText = selectedReferenceText;
+    const text = buildMessageWithSelectionReference(draftText, referenceText);
 
     if (!text && !selectedFile) return;
 
@@ -992,6 +1010,7 @@ async function handleSendMessage(event) {
         messageInput.value = '';
         messageInput.style.height = '34px';
         clearSelectedFile();
+        clearSelectionReference();
         if (imageGenerationRequest) setImageGenerationMode(false);
 
         thinkingIndicator = imageGenerationRequest
@@ -1065,6 +1084,7 @@ async function handleSendMessage(event) {
 
                             const body = document.createElement('div');
                             body.className = 'message-text';
+                            body.dataset.provider = normalizeAiProvider(name);
                             body.textContent = '답변 생성 중...';
 
                             card.append(heading, body);
@@ -1090,7 +1110,7 @@ async function handleSendMessage(event) {
                 if (!streamingMessage) {
                     removeThinkingIndicator(thinkingIndicator);
                     thinkingIndicator = null;
-                    streamingMessage = createStreamingAssistantMessage();
+                    streamingMessage = createStreamingAssistantMessage(provider);
                 }
                 if (!streamingMessage) return;
                 streamedReply += piece;
@@ -1135,6 +1155,7 @@ async function handleSendMessage(event) {
 
                 const card = document.createElement('article');
                 card.className = 'comparison-card';
+                card.dataset.provider = normalizeAiProvider(name);
 
                 const heading = document.createElement('strong');
                 heading.className = 'comparison-heading';
@@ -1142,6 +1163,7 @@ async function handleSendMessage(event) {
 
                 const body = document.createElement('div');
                 body.className = 'message-text';
+                body.dataset.provider = normalizeAiProvider(name);
 
                 card.append(heading, body);
                 grid.appendChild(card);
@@ -1295,6 +1317,205 @@ async function handleSendMessage(event) {
     }
 }
 
+function normalizeAiProvider(provider) {
+    const value = String(provider || '').trim().toLowerCase();
+    if (value.includes('claude')) return 'claude';
+    if (value.includes('gemini')) return 'gemini';
+    if (value.includes('gpt') || value.includes('openai')) return 'gpt';
+    return value;
+}
+
+function getAiProviderLabel(provider) {
+    return ({
+        gpt: 'GPT',
+        claude: 'Claude',
+        gemini: 'Gemini'
+    })[normalizeAiProvider(provider)] || String(provider || 'AI').toUpperCase();
+}
+
+function setupSelectionAskMenu() {
+    if (selectionAskMenu || !document.body) return;
+
+    selectionAskMenu = document.createElement('div');
+    selectionAskMenu.className = 'selection-ask-menu';
+    selectionAskMenu.hidden = true;
+    selectionAskMenu.setAttribute('role', 'toolbar');
+    selectionAskMenu.setAttribute('aria-label', '선택한 문구로 AI에게 질문');
+
+    selectionAskMenuButton = document.createElement('button');
+    selectionAskMenuButton.type = 'button';
+    selectionAskMenuButton.className = 'selection-ask-menu-button';
+    selectionAskMenuButton.addEventListener('mousedown', event => event.preventDefault());
+    selectionAskMenuButton.addEventListener('click', askSelectedTextToProvider);
+    selectionAskMenu.appendChild(selectionAskMenuButton);
+    document.body.appendChild(selectionAskMenu);
+
+    const scheduleUpdate = () => {
+        window.clearTimeout(selectionAskTimer);
+        selectionAskTimer = window.setTimeout(updateSelectionAskMenu, 90);
+    };
+
+    document.addEventListener('selectionchange', scheduleUpdate);
+    document.addEventListener('pointerup', event => {
+        if (selectionAskMenu?.contains(event.target)) return;
+        scheduleUpdate();
+    });
+    document.addEventListener('keyup', event => {
+        if (['Shift', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+            scheduleUpdate();
+        }
+    });
+    document.addEventListener('pointerdown', event => {
+        if (!selectionAskMenu?.contains(event.target)) hideSelectionAskMenu();
+    });
+    document.addEventListener('contextmenu', () => {
+        window.setTimeout(updateSelectionAskMenu, 90);
+    });
+    window.addEventListener('resize', hideSelectionAskMenu);
+    window.addEventListener('scroll', hideSelectionAskMenu, true);
+}
+
+function getSelectionElement(node) {
+    if (!node) return null;
+    const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return element?.closest?.('.message-text') || null;
+}
+
+function updateSelectionAskMenu() {
+    if (!selectionAskMenu || isSending) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    const selectedText = selection.toString().trim();
+    if (!selectedText) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    const range = selection.getRangeAt(0);
+    const startContainer = getSelectionElement(range.startContainer);
+    const endContainer = getSelectionElement(range.endContainer);
+    if (!startContainer || startContainer !== endContainer) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    const comparisonCard = startContainer.closest('.comparison-card');
+    const assistantMessage = startContainer.closest('.message.assistant');
+    const provider = normalizeAiProvider(
+        comparisonCard?.dataset.provider ||
+        startContainer.dataset.provider ||
+        assistantMessage?.dataset.provider
+    );
+
+    if (!['gpt', 'claude', 'gemini'].includes(provider)) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    const selectionRect = range.getBoundingClientRect();
+    if (!selectionRect || (!selectionRect.width && !selectionRect.height)) {
+        hideSelectionAskMenu();
+        return;
+    }
+
+    // The source provider is used only to verify that the selection came
+    // from an AI answer. The follow-up is sent to the currently selected
+    // provider set, which may be one model or all three models.
+    selectedTextForAsk = selectedText;
+    selectionAskMenuButton.textContent = 'AI에게 물어보기';
+    selectionAskMenu.hidden = false;
+    selectionAskMenu.style.left = '0px';
+    selectionAskMenu.style.top = '0px';
+
+    requestAnimationFrame(() => {
+        if (!selectionAskMenu || selectionAskMenu.hidden) return;
+        const menuRect = selectionAskMenu.getBoundingClientRect();
+        const margin = 12;
+        const left = Math.max(
+            margin,
+            Math.min(
+                selectionRect.left + selectionRect.width / 2 - menuRect.width / 2,
+                window.innerWidth - menuRect.width - margin
+            )
+        );
+        let top = selectionRect.top - menuRect.height - 10;
+        if (top < margin) {
+            top = Math.min(
+                window.innerHeight - menuRect.height - margin,
+                selectionRect.bottom + 10
+            );
+        }
+        selectionAskMenu.style.left = `${left}px`;
+        selectionAskMenu.style.top = `${Math.max(margin, top)}px`;
+    });
+}
+
+function hideSelectionAskMenu() {
+    if (selectionAskMenu) selectionAskMenu.hidden = true;
+}
+
+function setSelectionReference(text) {
+    selectedReferenceText = String(text || '').trim();
+    if (!selectionReferenceContainer || !selectionReferenceTextElement) return;
+
+    // Show a readable preview of exactly what will be attached to the next prompt.
+    // Long selections remain fully accessible through the scrollable preview.
+    selectionReferenceTextElement.textContent = selectedReferenceText;
+    selectionReferenceTextElement.title = selectedReferenceText;
+    if (selectionReferenceMetaElement) {
+        const characterCount = Array.from(selectedReferenceText).length;
+        selectionReferenceMetaElement.textContent = `${characterCount.toLocaleString('ko-KR')}자`;
+    }
+    selectionReferenceContainer.hidden = !selectedReferenceText;
+    updateSendButton();
+}
+
+function clearSelectionReference() {
+    selectedReferenceText = '';
+    if (selectionReferenceTextElement) {
+        selectionReferenceTextElement.textContent = '';
+        selectionReferenceTextElement.removeAttribute('title');
+    }
+    if (selectionReferenceMetaElement) selectionReferenceMetaElement.textContent = '';
+    if (selectionReferenceContainer) selectionReferenceContainer.hidden = true;
+    updateSendButton();
+}
+
+function buildMessageWithSelectionReference(draftText, referenceText) {
+    const draft = String(draftText || '').trim();
+    const reference = String(referenceText || '').trim();
+    if (!reference) return draft;
+
+    const quotedText = reference
+        .split(/\r?\n/)
+        .map(line => `> ${line}`)
+        .join('\n');
+    const question = draft || '선택한 문구의 의미와 맥락을 설명해 줘.';
+    return `${question}\n\n[참고 문구]\n${quotedText}`;
+}
+
+function askSelectedTextToProvider() {
+    const selectedText = selectedTextForAsk;
+    hideSelectionAskMenu();
+
+    if (!selectedText || isSending || !messageInput) return;
+
+    // Add the highlighted text as a removable reference chip in the composer.
+    // The user can write a question and explicitly send it afterwards.
+    setSelectionReference(selectedText);
+    window.getSelection?.()?.removeAllRanges();
+    messageInput.focus();
+    setSyncStatus('선택한 문구를 입력창에 첨부했습니다. 질문을 작성한 뒤 전송하세요.');
+}
+
 function renderMessageText(element, text, role) {
     if (role === 'assistant' && window.marked && window.DOMPurify) {
         element.innerHTML = DOMPurify.sanitize(
@@ -1312,6 +1533,9 @@ function addMessage(role, text, modelName = '', assets = [], attachment = null, 
 
     const message = document.createElement('article');
     message.className = `message ${role}`;
+    if (role === 'assistant' && modelName && modelName !== '오류') {
+        message.dataset.provider = normalizeAiProvider(modelName);
+    }
 
     const messageContent = document.createElement('div');
     messageContent.className = 'message-content';
@@ -1844,7 +2068,7 @@ function releaseSendLock() {
 function updateSendButton() {
     if (!messageInput || !sendButton) return;
 
-    const isEmpty = messageInput.value.trim() === '' && !selectedFile;
+    const isEmpty = messageInput.value.trim() === '' && !selectedFile && !selectedReferenceText;
 
     sendButton.disabled = isEmpty || isSending;
     sendButton.setAttribute('aria-disabled', String(sendButton.disabled));
@@ -2639,6 +2863,7 @@ function renderSavedMessages() {
         group.forEach(item => {
             const card = document.createElement('article');
             card.className = 'comparison-card';
+            card.dataset.provider = normalizeAiProvider(item.provider);
 
             const heading = document.createElement('strong');
             heading.className = 'comparison-heading';
@@ -2646,6 +2871,7 @@ function renderSavedMessages() {
 
             const body = document.createElement('div');
             body.className = 'message-text';
+            body.dataset.provider = normalizeAiProvider(item.provider);
 
             renderMessageText(body, item.content, 'assistant');
 
