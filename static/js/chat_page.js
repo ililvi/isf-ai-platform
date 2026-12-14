@@ -895,6 +895,9 @@ async function handleSendMessage(event) {
             await window.sendGroupChatMessage({
                 message: text,
                 model: modelSelect?.value || 'gpt',
+                models: imageGenerationRequest
+                    ? [modelSelect?.value || 'gpt']
+                    : [...selectedProviders],
                 attachment,
                 imageGeneration: imageGenerationRequest,
             });

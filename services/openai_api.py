@@ -90,13 +90,15 @@ def generate_openai_answer(history, message, attachment=None, user_id=None, conv
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY가 설정되지 않았습니다.")
-    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    model = os.getenv("OPENAI_MODEL", "gpt-6-luna")
     shared_tools = available_tools(attachment.get("text") if attachment else None, provider="gpt", attachment=attachment, group_mode=group_mode)
     tools = openai_tool_schemas(shared_tools)
     output_budget = get_output_budget(message, attachment)
     reasoning_options = {}
 
-    if model == "gpt-5-nano" or model.startswith("gpt-5-nano-"):
+    if model == "gpt-6-luna" or model.startswith("gpt-6-luna-"):
+        reasoning_options["reasoning_effort"] = "none"
+    elif model == "gpt-5-nano" or model.startswith("gpt-5-nano-"):
         reasoning_options["reasoning_effort"] = (
             "minimal" if output_budget <= 1024 else "low"
         )

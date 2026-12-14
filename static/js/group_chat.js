@@ -571,7 +571,7 @@ modeButton?.addEventListener('click', () => {
         indicator.textContent = 'AI가 답변을 작성하고 있습니다. 메시지는 계속 보낼 수 있습니다.';
     }
 
-    async function sendGroupChatMessage({ message, model, attachment, imageGeneration } = {}) {
+    async function sendGroupChatMessage({ message, model, models, attachment, imageGeneration } = {}) {
         if (!activeGroup) throw new Error('그룹 대화방을 먼저 선택해 주세요.');
         const text = String(message || '').trim();
         if (!text && !attachment) return;
@@ -588,6 +588,7 @@ modeButton?.addEventListener('click', () => {
             body: JSON.stringify({
                 message: groupMessage,
                 model: model || modelSelect?.value || 'gpt',
+                models: models || [model || modelSelect?.value || 'gpt'],
                 attachment: fileInfo,
             }),
         });

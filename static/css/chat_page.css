@@ -2375,16 +2375,6 @@ button {
     max-width: 1500px;
 }
 
-.message.user:has(+ .comparison-grid) {
-    width: 100%;
-    max-width: 1200px;
-    box-sizing: border-box;
-}
-
-.message.user:has(+ .comparison-grid[style*="--model-count: 3"]) {
-    max-width: 1500px;
-}
-
 .comparison-card {
     padding: 20px;
     min-width: 0;
@@ -3110,4 +3100,25 @@ button {
 
 #groupRoomList::before {
     content: "그룹 대화 목록";
+}
+
+.chat-content,
+.group-chat-messages {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 40px;
+}
+
+.chat-content::-webkit-scrollbar,
+.group-chat-messages::-webkit-scrollbar {
+    display: none;
+}
+
+.comparison-grid {
+    flex-shrink: 0;
+    margin-bottom: 24px;
+}
+
+.comparison-select-button {
+    flex-shrink: 0;
 }

@@ -165,7 +165,8 @@
                     <span class="user-avatar">${escapeHTML((user.username || '?').slice(0, 1))}</span>
                     <span class="user-copy">
                         <strong>${escapeHTML(user.username || '이름 없음')}</strong>
-                        <small>가입 ${escapeHTML(dateLabel(user.created_at))} · 대화 ${Number(user.conversation_count || 0)} · 메시지 ${Number(user.message_count || 0)}</small>
+                        <small>${escapeHTML(user.email || '')}</small>
+<small>개인 대화 ${Number(user.conversation_count || 0)}개</small>
                         <span class="provider-list user-provider-list">${providers || '<span class="user-no-provider">AI 사용 기록 없음</span>'}</span>
                     </span>
                     <span class="user-last">${escapeHTML(relativeTime(user.last_activity))}</span>
@@ -268,8 +269,8 @@
 
         el.conversationsList.innerHTML = results.map((result, index) => {
             const isGroup = result.kind === 'group';
-            const kindLabel = isGroup ? '그룹' : '1:1';
-            const matchLabel = result.match_type === 'both'
+            const kindLabel = result.kind === 'user' ? '사용자' : isGroup ? '그룹' : '1:1';
+            const matchLabel = result.match_type === 'user' ? '사용자 일치' : result.match_type === 'title' ? '제목 일치' : result.match_type === 'user_chat' ? '사용자 대화' : result.match_type === 'group_info' ? '그룹 정보 일치' : result.match_type === 'both'
                 ? '키워드 + 의미'
                 : result.match_type === 'semantic' ? '의미 유사' : '키워드 일치';
             const ownerLabel = isGroup
@@ -430,7 +431,7 @@
         state.currentConversation = null;
         state.currentGroup = null;
         el.detailTitle.textContent = '대화를 선택해 주세요';
-        el.detailSubtitle.textContent = '선택한 대화의 전체 메시지가 여기에 표시됩니다.';
+        el.detailSubtitle.textContent = '';
         el.detailMeta.hidden = true;
         el.exportButton.disabled = true;
         el.messagesArea.innerHTML = `
@@ -454,7 +455,7 @@
             const previousId = preserveSelection ? state.selectedUserId : null;
             renderUsers(users);
 
-            const current = users.find((user) => Number(user.id) === Number(previousId)) || users[0];
+            const current = users.find((user) => Number(user.id) === Number(previousId));
             if (current) {
                 await selectUser(current.id, { resetConversation: !current || Number(current.id) !== Number(previousId) });
             } else {
@@ -462,7 +463,7 @@
                 state.selectedConversationId = null;
                 renderSelectedUser(null);
                 renderConversations([]);
-                showDetailEmpty('사용자를 찾을 수 없습니다.');
+                showDetailEmpty('사용자를 선택해 주세요.');
             }
         } catch (error) {
             if (requestId !== state.userRequestId || state.mode !== 'direct') return;
@@ -497,7 +498,7 @@
         el.messageSearchOptions.hidden = !search;
         el.messageSearchHint.hidden = !search;
         el.conversationSearch.placeholder = search
-            ? '메시지 내용 검색'
+            ? '사용자, 대화 제목, 메시지 검색'
             : groups ? '그룹 이름 또는 참여자 검색' : '대화 제목 검색';
 
         if (search) {
@@ -505,11 +506,11 @@
                 el.conversationSearch.value = '';
                 state.messageSearchResults = [];
                 el.conversationCount.textContent = '0';
-                el.conversationsList.innerHTML = '<div class="empty-state">검색어를 입력하고 검색을 눌러 주세요.</div>';
+                el.conversationsList.innerHTML = '<div class="empty-state"></div>';
                 showDetailEmpty('검색 결과를 선택하면 대화 내용을 확인할 수 있습니다.');
             }
-            document.querySelector('.conversation-heading .eyebrow').textContent = 'MESSAGE SEARCH';
-            el.conversationHeading.textContent = '메시지 검색 결과';
+            document.querySelector('.conversation-heading .eyebrow').textContent = 'UNIFIED SEARCH';
+            el.conversationHeading.textContent = '통합 검색 결과';
             el.userListCaption.textContent = '의미 + 키워드';
             return;
         }
@@ -542,7 +543,7 @@
             const groups = Array.isArray(data.groups) ? data.groups : [];
             renderGroupRooms(groups);
             const selected = groups.find((group) => Number(group.id) === Number(state.selectedGroupId));
-            const target = selected || (autoSelect ? groups[0] : null);
+            const target = selected;
             if (target) {
                 await selectGroup(target.id);
             } else {
@@ -558,39 +559,174 @@
 
     async function loadMessageSearch() {
         if (el.messageSearchButton.disabled) return;
+
         const query = el.conversationSearch.value.trim();
+        const scope = el.messageSearchScope.value;
         const requestId = ++state.messageSearchRequestId;
+
         if (query.length < 2) {
+            state.messageSearchResults = [];
             el.conversationCount.textContent = '0';
-            el.conversationsList.innerHTML = '<div class="empty-state">검색어를 두 글자 이상 입력해 주세요.</div>';
+            el.conversationsList.innerHTML =
+                '<div class="empty-state">검색어를 두 글자 이상 입력해 주세요.</div>';
             return;
         }
 
         el.messageSearchButton.disabled = true;
-        el.conversationsList.innerHTML = '<div class="loading-state"><span class="spinner"></span> 키워드와 의미를 검색하는 중입니다.</div>';
         el.conversationCount.textContent = '…';
+        el.conversationsList.innerHTML =
+            '<div class="loading-state"><span class="spinner"></span> 통합 검색 중입니다.</div>';
+
+        const errors = [];
+
+        async function safeGet(url, label) {
+            try {
+                return await apiGet(url);
+            } catch (error) {
+                errors.push(label);
+                return {};
+            }
+        }
+
         try {
-            const params = new URLSearchParams({
-                q: query,
-                scope: el.messageSearchScope.value,
+            const q = encodeURIComponent(query);
+
+            const [messageData, userData, groupData] =
+                await Promise.all([
+                    safeGet(
+                        `/api/admin/search/messages?q=${q}&scope=${encodeURIComponent(scope)}`,
+                        '메시지 검색'
+                    ),
+                    scope !== 'groups'
+                        ? safeGet('/api/admin/users?q=', '사용자 조회')
+                        : Promise.resolve({users: []}),
+                    scope !== 'direct'
+                        ? safeGet(`/api/admin/groups?q=${q}`, '그룹 검색')
+                        : Promise.resolve({groups: []})
+                ]);
+
+            const users = userData.users || [];
+            const results = [...(messageData.results || [])];
+            const keyword = query.toLowerCase();
+
+            const seen = new Set(results.map(result =>
+                result.kind === 'group'
+                    ? `group:${result.group_id}`
+                    : `direct:${result.conversation_id}`
+            ));
+
+            function addResult(key, result) {
+                if (seen.has(key)) return;
+                seen.add(key);
+                results.push(result);
+            }
+
+            if (scope !== 'groups') {
+                for (let start = 0; start < users.length; start += 6) {
+                    if (requestId !== state.messageSearchRequestId ||
+                        state.mode !== 'search') return;
+
+                    await Promise.all(
+                        users.slice(start, start + 6).map(async user => {
+                            const matched = [
+                                user.username,
+                                user.email
+                            ].some(value =>
+                                String(value || '').toLowerCase().includes(keyword)
+                            );
+
+                            const data = await safeGet(
+                                `/api/admin/users/${Number(user.id)}/conversations?q=${matched ? '' : q}&sort=newest&provider=all`,
+                                '개인 대화 검색'
+                            );
+
+                            if (matched) {
+                                results.push({
+                                    kind: 'user',
+                                    user_id: user.id,
+                                    title: user.username,
+                                    username: user.username,
+                                    email: user.email,
+                                    match_type: 'user',
+                                    match_text: '사용자 이름 또는 이메일 일치',
+                                    created_at: user.last_activity
+                                });
+                            }
+
+                            (data.conversations || []).forEach(chat => {
+                                addResult(`direct:${chat.id}`, {
+                                    kind: 'direct',
+                                    conversation_id: chat.id,
+                                    title: chat.title,
+                                    username: user.username,
+                                    email: user.email,
+                                    match_type: matched ? 'user_chat' : 'title',
+                                    match_text: chat.preview || '',
+                                    created_at: chat.updated_at
+                                });
+                            });
+                        })
+                    );
+                }
+            }
+
+            (groupData.groups || []).forEach(group => {
+                addResult(`group:${group.id}`, {
+                    kind: 'group',
+                    group_id: group.id,
+                    title: group.name,
+                    sender_name: (group.members || []).join(', '),
+                    match_type: 'group_info',
+                    match_text: group.preview || '',
+                    created_at: group.updated_at
+                });
             });
-            const data = await apiGet(`/api/admin/search/messages?${params}`);
-            if (requestId !== state.messageSearchRequestId || state.mode !== 'search') return;
-            renderMessageSearchResults(data);
+
+            if (requestId !== state.messageSearchRequestId ||
+                state.mode !== 'search') return;
+
+            const notices = [
+                '사용자, 대화 제목, 그룹 정보 및 메시지를 함께 검색합니다.'
+            ];
+
+            if (messageData.notice) notices.push(messageData.notice);
+
+            if (errors.length) {
+                notices.push(
+                    '일부 검색 실패: ' +
+                    [...new Set(errors)].join(', ')
+                );
+            }
+
+            renderMessageSearchResults({
+                results,
+                notice: notices.join(' ')
+            });
+
         } catch (error) {
-            if (requestId !== state.messageSearchRequestId || state.mode !== 'search') return;
+            if (requestId !== state.messageSearchRequestId ||
+                state.mode !== 'search') return;
+
             el.conversationCount.textContent = '0';
-            el.conversationsList.innerHTML = `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
+            el.conversationsList.innerHTML =
+                `<div class="empty-state error-text">${escapeHTML(error.message)}</div>`;
         } finally {
             if (requestId === state.messageSearchRequestId) {
                 el.messageSearchButton.disabled = false;
             }
         }
     }
-
     async function openMessageSearchResult(index) {
         const result = state.messageSearchResults[index];
         if (!result) return;
+
+        if (result.kind === 'user') {
+            document.getElementById('usersMode')?.click();
+            el.userSearch.value = result.email || result.username;
+            await loadUsers({ preserveSelection: false });
+            await selectUser(Number(result.user_id));
+            return;
+        }
         const requestId = ++state.detailRequestId;
         state.currentConversation = null;
         state.currentGroup = null;
@@ -603,7 +739,7 @@
         try {
             const isGroup = result.kind === 'group';
             const url = isGroup
-                ? `/api/admin/groups/${Number(result.group_id)}?focus_message_id=${encodeURIComponent(result.message_id)}`
+                ? `/api/admin/groups/${Number(result.group_id)}${result.message_id ? "?focus_message_id=" + encodeURIComponent(result.message_id) : ""}`
                 : `/api/admin/conversations/${Number(result.conversation_id)}`;
             const data = await apiGet(url);
             if (requestId !== state.detailRequestId || state.mode !== 'search') return;
@@ -620,9 +756,9 @@
                 }
             } else {
                 renderMessages(data);
-                focusDirectSearchHit(result, data);
+                if (!['title', 'user_chat'].includes(result.match_type)) focusDirectSearchHit(result, data);
             }
-            el.detailSubtitle.textContent += ' · 메시지 검색 결과';
+            el.detailSubtitle.textContent += ' · 통합 검색 결과';
         } catch (error) {
             if (requestId !== state.detailRequestId || state.mode !== 'search') return;
             showDetailEmpty(error.message, true);
@@ -712,7 +848,7 @@
             renderConversations(conversations);
 
             const selected = conversations.find((item) => Number(item.id) === Number(state.selectedConversationId));
-            const target = selected || (autoSelect ? conversations[0] : null);
+            const target = selected;
             if (target) {
                 await selectConversation(target.id);
             } else if (!conversations.length) {
@@ -888,5 +1024,1509 @@
         }
     });
 
-    loadUsers({ preserveSelection: false });
+    const byId = id => document.getElementById(id);
+
+    async function refreshDashboard() {
+        try {
+            const data = await apiGet('/api/admin/users?q=');
+            const users = data.users || [];
+            const set = (id, value) => {
+                byId(id).textContent = value;
+            };
+
+            set('dashUsers', users.length);
+            set('dashChats', users.reduce((n,u) => n + Number(u.conversation_count || 0), 0));
+            set('dashMessages', users.reduce((n,u) => n + Number(u.message_count || 0), 0));
+
+            const usage = {GPT:0, Claude:0, Gemini:0};
+
+            users.forEach(u => {
+                Object.entries(u.provider_usage || {}).forEach(([key,count]) => {
+                    const name = providerNames[key.toLowerCase()];
+                    if (name in usage) usage[name] += Number(count);
+                });
+            });
+
+            Object.entries(usage).forEach(([name,count]) => {
+                set('dash' + name, count);
+            });
+
+            byId('dashActivity').innerHTML = users.map(u => `
+                <button type="button" class="dashboard-activity" data-uid="${Number(u.id)}">
+                    <span class="activity-avatar">${escapeHTML((u.username || '?')[0])}</span>
+                    <span class="activity-info">
+                        <strong>${escapeHTML(u.username)}</strong>
+                        <small>${escapeHTML(u.email)}</small>
+                    </span>
+                    <span>대화 ${Number(u.conversation_count || 0)}개</span>
+                    <span>${escapeHTML(relativeTime(u.last_activity))}</span>
+                </button>
+            `).join('') || '사용자가 없습니다.';
+        } catch (error) {
+            byId('dashActivity').textContent = error.message;
+        }
+    }
+
+    function openPage(page) {
+        const home = page === 'dashboard';
+
+        byId('adminDashboard').hidden = !home;
+        byId('adminPageToolbar').hidden = home;
+        el.workspace.hidden = home;
+
+        document.querySelectorAll('.sidebar-link').forEach(button => {
+            button.classList.toggle('active', button.id === page + 'Mode');
+        });
+
+        const tabs = document.querySelector('.admin-nav-mode');
+        if (tabs) tabs.hidden = page !== 'chats';
+
+        byId('searchTargetWrap').hidden = page !== 'searchPage';
+
+        if (home) {
+            void refreshDashboard();
+            return;
+        }
+
+        byId('adminPageTitle').textContent = {
+            users: '사용자 관리',
+            chats: '대화 관리',
+            searchPage: '통합 검색'
+        }[page];
+
+        el.userSearch.value = '';
+        el.conversationSearch.value = '';
+
+        if (page === 'searchPage') {
+            byId('searchTarget').value = 'search';
+            setMode('search');
+        } else {
+            setMode('direct');
+        }
+    }
+
+    ['dashboard','users','chats','searchPage'].forEach(page => {
+        byId(page + 'Mode').addEventListener('click', () => openPage(page));
+    });
+
+    byId('dashAllUsers').addEventListener('click', () => openPage('users'));
+
+    byId('dashActivity').addEventListener('click', async event => {
+        const button = event.target.closest('[data-uid]');
+        if (!button) return;
+        byId('usersMode').click();
+    });
+
+    byId('searchTarget').addEventListener('change', event => {
+        el.conversationSearch.value = '';
+        const mode = event.target.value;
+        setMode(mode === 'users' ? 'direct' : mode);
+        if (mode === 'users') el.userSearch.focus();
+        else el.conversationSearch.focus();
+    });
+
+    const profile = document.querySelector('.admin-profile');
+
+    document.addEventListener('click', event => {
+        if (profile && !profile.contains(event.target)) {
+            profile.open = false;
+        }
+    });
+
+    openPage('dashboard');
 })();
+
+
+/* ISF_LAYOUT_START */
+(() => {
+    const sidebar = document.getElementById('dashboardMode')?.closest('aside');
+    const workspace = document.querySelector('.admin-workspace');
+    const dashboard = document.getElementById('adminDashboard') ||
+        document.getElementById('dashboard');
+    const toolbar = document.getElementById('adminPageToolbar') ||
+        document.querySelector('.pagebar');
+    const header = document.querySelector('.admin-topbar');
+
+    if (!sidebar || !workspace || !dashboard || !toolbar || !header) {
+        console.error('ISF layout elements not found');
+        return;
+    }
+
+    const content = workspace.parentElement;
+    const shell = sidebar.parentElement;
+
+    sidebar.classList.add('isf-sidebar');
+    content.classList.add('isf-content');
+    shell.classList.add('isf-shell');
+    header.classList.add('isf-header');
+    toolbar.classList.add('isf-toolbar');
+    dashboard.classList.add('isf-dashboard');
+
+    let toggle = document.getElementById('sidebarToggle');
+
+    if (!toggle) {
+        toggle = document.createElement('button');
+        toggle.id = 'sidebarToggle';
+        toggle.type = 'button';
+        sidebar.appendChild(toggle);
+    }
+
+    toggle.classList.add('isf-sidebar-toggle');
+
+    toggle.innerHTML = `
+        <svg width="21" height="21" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <path d="M9 4v16"/>
+        </svg>
+    `;
+
+    function setCollapsed(collapsed) {
+        shell.classList.toggle('isf-collapsed', collapsed);
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.title = collapsed ? '사이드바 펼치기' : '사이드바 접기';
+        toggle.setAttribute('aria-label', toggle.title);
+    }
+
+    setCollapsed(false);
+
+    toggle.addEventListener('click', () => {
+        setCollapsed(!shell.classList.contains('isf-collapsed'));
+    });
+
+    sidebar.querySelectorAll('.sidebar-link').forEach(button => {
+        button.title = button.textContent.trim();
+    });
+})();
+/* ISF_LAYOUT_END */
+
+
+/* ISF_DROPDOWN_START */
+(() => {
+    const select = document.getElementById('messageSearchScope');
+    if (!select || select.dataset.customized) return;
+
+    select.dataset.customized = 'true';
+
+    const labels = {
+        all: '전체',
+        direct: '1:1',
+        groups: '그룹 대화'
+    };
+
+    Array.from(select.options).forEach(option => {
+        if (labels[option.value]) {
+            option.textContent = labels[option.value];
+        }
+    });
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'isf-select';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'isf-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const label = document.createElement('span');
+
+    trigger.appendChild(label);
+    trigger.insertAdjacentHTML('beforeend', `
+        <svg width="16" height="16" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="m6 9 6 6 6-6"/>
+        </svg>
+    `);
+
+    const menu = document.createElement('div');
+    menu.className = 'isf-select-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.hidden = true;
+
+    select.before(wrapper);
+    wrapper.append(select, trigger, menu);
+    select.hidden = true;
+
+    function close() {
+        menu.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    function sync() {
+        label.textContent =
+            select.selectedOptions[0]?.textContent || '전체';
+
+        menu.querySelectorAll('button').forEach(button => {
+            const active = button.dataset.value === select.value;
+            button.classList.toggle('selected', active);
+            button.setAttribute('aria-selected', String(active));
+        });
+    }
+
+    Array.from(select.options).forEach(option => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'isf-select-option';
+        button.dataset.value = option.value;
+        button.setAttribute('role', 'option');
+
+        const text = document.createElement('span');
+        text.textContent = option.textContent;
+
+        button.appendChild(text);
+        button.insertAdjacentHTML('beforeend', `
+            <svg width="16" height="16" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m5 12 4 4L19 6"/>
+            </svg>
+        `);
+
+        button.addEventListener('click', () => {
+            select.value = option.value;
+            select.dispatchEvent(new Event('change', {
+                bubbles: true
+            }));
+            sync();
+            close();
+            trigger.focus();
+        });
+
+        menu.appendChild(button);
+    });
+
+    trigger.addEventListener('click', () => {
+        sync();
+        menu.hidden = !menu.hidden;
+        trigger.setAttribute(
+            'aria-expanded',
+            String(!menu.hidden)
+        );
+    });
+
+    select.addEventListener('change', sync);
+
+    document.addEventListener('click', event => {
+        if (!wrapper.contains(event.target)) close();
+    });
+
+    wrapper.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            close();
+            trigger.focus();
+        }
+    });
+
+    sync();
+})();
+/* ISF_DROPDOWN_END */
+
+
+/* ISF_USERS_PAGE_START */
+(() => {
+    const workspace = document.querySelector('.admin-workspace');
+    const usersMode = document.getElementById('usersMode');
+    const chatsMode = document.getElementById('chatsMode');
+
+    if (!workspace || !usersMode || !chatsMode) return;
+    if (document.getElementById('isfUsersPage')) return;
+
+    const page = document.createElement('section');
+    page.id = 'isfUsersPage';
+    page.hidden = true;
+
+    page.innerHTML = `
+        <div class="isf-user-stats">
+            <article>
+                <span>조회된 사용자</span>
+                <strong id="upUsers">—</strong>
+            </article>
+            <article>
+                <span>개인 대화</span>
+                <strong id="upChats">—</strong>
+            </article>
+            <article>
+                <span>개인 메시지</span>
+                <strong id="upMessages">—</strong>
+            </article>
+        </div>
+
+        <div class="isf-user-card">
+            <div class="isf-user-card-header">
+                <h2>사용자 목록</h2>
+                <input id="upSearch" type="search"
+                    placeholder="이름 또는 이메일 검색"
+                    autocomplete="off">
+            </div>
+
+            <div class="isf-user-table-wrap">
+                <table class="isf-user-table">
+                    <thead>
+                        <tr>
+                            <th>사용자</th>
+                            <th>가입일</th>
+                            <th>개인 대화</th>
+                            <th>메시지</th>
+                            <th>최근 활동</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="upList"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="upDetail" class="isf-user-card">
+            <div class="isf-user-empty">
+                사용자를 선택하면 상세 정보가 표시됩니다.
+            </div>
+        </div>
+    `;
+
+    workspace.before(page);
+
+    const $ = id => document.getElementById(id);
+
+    const esc = value => String(value ?? '').replace(
+        /[&<>"']/g,
+        c => ({
+            '&':'&amp;',
+            '<':'&lt;',
+            '>':'&gt;',
+            '"':'&quot;',
+            "'":'&#39;'
+        }[c])
+    );
+
+    const date = value => {
+        if (!value) return '—';
+        const d = new Date(value);
+        return Number.isNaN(d.getTime())
+            ? '—'
+            : d.toLocaleDateString('ko-KR');
+    };
+
+    let users = [];
+    let selected = null;
+    let requestId = 0;
+
+    function renderUsers() {
+        const query = $('upSearch').value.trim().toLowerCase();
+
+        const filtered = users.filter(user =>
+            [user.username, user.email].some(value =>
+                String(value || '').toLowerCase().includes(query)
+            )
+        );
+
+        $('upList').innerHTML = filtered.map(user => `
+            <tr data-uid="${Number(user.id)}"
+                class="${selected === Number(user.id) ? 'selected' : ''}">
+                <td>
+                    <div class="isf-user-identity">
+                        <span class="isf-user-avatar">
+                            ${esc((user.username || '?')[0])}
+                        </span>
+                        <div>
+                            <strong>${esc(user.username)}</strong>
+                            <small>${esc(user.email)}</small>
+                        </div>
+                    </div>
+                </td>
+                <td>${date(user.created_at || user.joined_at)}</td>
+                <td>${Number(user.conversation_count || 0)}개</td>
+                <td>${Number(user.message_count || 0)}개</td>
+                <td>${date(user.last_activity)}</td>
+                <td>
+                    <button type="button" class="isf-user-view"
+                        data-view="${Number(user.id)}">
+                        ${selected === Number(user.id) ? '접기' : '상세 보기'}
+                    </button>
+                </td>
+            </tr>
+        `).join('') || `
+            <tr>
+                <td colspan="6" class="isf-user-empty">
+                    검색 결과가 없습니다.
+                </td>
+            </tr>
+        `;
+    }
+
+    function showUser(id) {
+        const user = users.find(u => Number(u.id) === id);
+        if (!user) return;
+
+        selected = id;
+        renderUsers();
+
+        const usage = {GPT:0, Claude:0, Gemini:0};
+
+        const names = {
+            gpt:'GPT', openai:'GPT',
+            claude:'Claude', anthropic:'Claude',
+            gemini:'Gemini', google:'Gemini'
+        };
+
+        Object.entries(user.provider_usage || {}).forEach(([key,n]) => {
+            const name = names[key.toLowerCase()];
+            if (name) usage[name] += Number(n || 0);
+        });
+
+        $('upDetail').innerHTML = `
+            <div class="isf-user-card-header">
+                <div class="isf-user-identity">
+                    <span class="isf-user-avatar large">
+                        ${esc((user.username || '?')[0])}
+                    </span>
+                    <div>
+                        <h2>${esc(user.username)}</h2>
+                        <small>${esc(user.email)}</small>
+                    </div>
+                </div>
+                <button type="button" id="upOpenChat"
+                    class="isf-user-primary">
+                    대화 조회 →
+                </button>
+            </div>
+
+            <div class="isf-user-detail-meta">
+                <span>가입일 ${date(user.created_at || user.joined_at)}</span>
+                <span>개인 대화 ${Number(user.conversation_count || 0)}개</span>
+                <span>메시지 ${Number(user.message_count || 0)}개</span>
+            </div>
+
+            <h3>AI 모델 사용 현황</h3>
+
+            <div class="isf-user-models">
+                ${Object.entries(usage).map(([name,n]) => `
+                    <div>
+                        <span>${name}</span>
+                        <strong>${n}</strong>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+
+        $('upOpenChat').addEventListener('click', () => {
+            chatsMode.click();
+
+            const input = $('userSearch');
+            if (!input) return;
+
+            input.value = user.email || user.username;
+            input.dispatchEvent(new Event('input', {bubbles:true}));
+
+            const list = $('usersList');
+            if (!list) return;
+
+            const select = () => {
+                const button = list.querySelector(
+                    '[data-user-id="' + id + '"]'
+                );
+
+                if (!button) return false;
+                button.click();
+                return true;
+            };
+
+            const observer = new MutationObserver(() => {
+                if (select()) observer.disconnect();
+            });
+
+            observer.observe(list, {
+                childList:true,
+                subtree:true
+            });
+
+            setTimeout(() => observer.disconnect(), 5000);
+        });
+    }
+
+    async function load() {
+        const current = ++requestId;
+
+        try {
+            const response = await fetch('/api/admin/users?q=', {
+                credentials:'same-origin'
+            });
+
+            if (response.status === 401) {
+                location.href = '/login';
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error('사용자 정보를 불러오지 못했습니다.');
+            }
+
+            const data = await response.json();
+
+            if (current !== requestId) return;
+
+            users = data.users || [];
+
+            $('upUsers').textContent = users.length;
+
+            $('upChats').textContent = users.reduce(
+                (n,u) => n + Number(u.conversation_count || 0), 0
+            );
+
+            $('upMessages').textContent = users.reduce(
+                (n,u) => n + Number(u.message_count || 0), 0
+            );
+
+            renderUsers();
+
+            if (selected !== null) showUser(selected);
+
+        } catch (error) {
+            $('upList').innerHTML = `
+                <tr><td colspan="6" class="isf-user-empty">
+                    ${esc(error.message)}
+                </td></tr>
+            `;
+        }
+    }
+
+    $('upSearch').addEventListener('input', renderUsers);
+
+        $('upDetail').hidden = true;
+
+    $('upList').addEventListener('click', event => {
+        const button = event.target.closest('[data-view]');
+        if (!button) return;
+
+        const id = Number(button.dataset.view);
+
+        if (selected === id && !$('upDetail').hidden) {
+            selected = null;
+            $('upDetail').hidden = true;
+            renderUsers();
+            return;
+        }
+
+        $('upDetail').hidden = false;
+        showUser(id);
+    });
+
+    async function openUsersPage(userId = null) {
+        workspace.hidden = true;
+        page.hidden = false;
+        $('upSearch').value = '';
+        selected = userId;
+        $('upDetail').hidden = true;
+
+        await load();
+
+        if (userId !== null && users.some(u => Number(u.id) === userId)) {
+            $('upDetail').hidden = false;
+            showUser(userId);
+        }
+    }
+
+    usersMode.addEventListener('click', () => {
+        void openUsersPage();
+    });
+
+    $('dashActivity').addEventListener('click', event => {
+        const button = event.target.closest('[data-uid]');
+        if (!button) return;
+
+        event.stopImmediatePropagation();
+        usersMode.click();
+        void openUsersPage(Number(button.dataset.uid));
+    }, true);
+
+    ['dashboardMode','chatsMode','searchPageMode'].forEach(id => {
+        $(id)?.addEventListener('click', () => {
+            page.hidden = true;
+        });
+    });
+})();
+/* ISF_USERS_PAGE_END */
+
+
+
+
+
+/* ISF_UNIFIED_CHAT_START */
+(() => {
+    function init() {
+        const chat = document.getElementById('chatsMode');
+        const search = document.getElementById('searchPageMode');
+        const direct = document.getElementById('adminDirectMode');
+        const group = document.getElementById('adminGroupMode');
+        const mode = document.getElementById('adminSearchMode');
+        const toolbar = document.getElementById('adminPageToolbar');
+        const title = document.getElementById('adminPageTitle');
+
+        if (![chat, search, direct, group, mode, toolbar, title].every(Boolean)) {
+            console.error('ISF: Missing navigation elements');
+            return;
+        }
+
+        const tabs = direct.parentElement;
+
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.id = 'isfUnifiedChatTab';
+        tab.textContent = '통합 검색';
+        tabs.appendChild(tab);
+
+        const form = document.createElement('form');
+        form.id = 'isfUnifiedChatBar';
+        form.hidden = true;
+        form.innerHTML = `
+            <input type="search"
+                placeholder="사용자, 대화 제목, 메시지 검색"
+                aria-label="통합 검색">
+            <button type="submit">검색</button>
+        `;
+
+        toolbar.after(form);
+
+        const active = el =>
+            el.classList.contains('active') ||
+            el.classList.contains('is-active') ||
+            el.getAttribute('aria-selected') === 'true';
+
+        function sync() {
+            const searching = active(search) ||
+                (!toolbar.hidden && active(mode));
+
+            const visible = !toolbar.hidden &&
+                (active(chat) || searching);
+
+            form.hidden = !visible;
+
+            chat.classList.toggle(
+                'isf-chat-selected', searching && visible
+            );
+
+            tab.classList.toggle('active', searching);
+            tabs.classList.toggle('isf-search-active', searching && visible);
+
+            if (searching && visible) {
+                title.textContent = '대화 관리';
+            }
+        }
+
+        tab.addEventListener('click', () => {
+            search.click();
+            requestAnimationFrame(sync);
+        });
+
+        [direct, group].forEach(button => {
+            button.addEventListener('click', event => {
+                if (!active(search)) return;
+
+                event.stopImmediatePropagation();
+                chat.click();
+                button.click();
+                requestAnimationFrame(sync);
+            }, true);
+        });
+
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+
+            const query = form.querySelector('input').value.trim();
+            if (!query) return;
+
+            search.click();
+
+            requestAnimationFrame(() => {
+                const input = document.getElementById('conversationSearch');
+                const button = document.getElementById('messageSearchButton');
+
+                if (input && button) {
+                    input.value = query;
+                    input.dispatchEvent(
+                        new Event('input', { bubbles: true })
+                    );
+                    button.click();
+                }
+
+                sync();
+            });
+        });
+
+        document.addEventListener('click', () => {
+            requestAnimationFrame(sync);
+        });
+
+        sync();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+/* ISF_UNIFIED_CHAT_END */
+
+
+/* ISF_FILTER_UI_START */
+(() => {
+    function initFilters() {
+        const filters = [
+            'sortSelect',
+            'modelFilter',
+            'messageSearchScope'
+        ];
+
+        function closeAll() {
+            document.querySelectorAll('.isf-filter-menu')
+                .forEach(menu => menu.hidden = true);
+
+            document.querySelectorAll('.isf-filter-button')
+                .forEach(button =>
+                    button.setAttribute('aria-expanded', 'false')
+                );
+        }
+
+        filters.forEach(id => {
+            const select = document.getElementById(id);
+
+            if (!select || select.dataset.isfFilter) return;
+
+            select.dataset.isfFilter = 'true';
+
+            const wrap = document.createElement('div');
+            wrap.className = 'isf-filter';
+
+            select.before(wrap);
+            wrap.appendChild(select);
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'isf-filter-button';
+            button.setAttribute('aria-expanded', 'false');
+
+            const label = document.createElement('span');
+
+            button.appendChild(label);
+            wrap.appendChild(button);
+
+            const menu = document.createElement('div');
+            menu.className = 'isf-filter-menu';
+            menu.hidden = true;
+
+            wrap.appendChild(menu);
+
+            function render() {
+                label.textContent =
+                    select.selectedOptions[0]?.textContent || '';
+
+                button.disabled = select.disabled;
+                menu.replaceChildren();
+
+                [...select.options].forEach(option => {
+                    const item = document.createElement('button');
+
+                    item.type = 'button';
+                    item.className = 'isf-filter-option';
+                    item.textContent = option.textContent;
+                    item.disabled = option.disabled;
+
+                    item.classList.toggle(
+                        'selected',
+                        option.selected
+                    );
+
+                    item.addEventListener('click', () => {
+                        select.value = option.value;
+
+                        select.dispatchEvent(
+                            new Event('change', {
+                                bubbles: true
+                            })
+                        );
+
+                        render();
+                        closeAll();
+                        button.focus();
+                    });
+
+                    menu.appendChild(item);
+                });
+            }
+
+            button.addEventListener('click', event => {
+                event.stopPropagation();
+
+                const opening = menu.hidden;
+
+                closeAll();
+                render();
+
+                menu.hidden = !opening;
+
+                button.setAttribute(
+                    'aria-expanded',
+                    String(opening)
+                );
+            });
+
+            select.addEventListener('change', render);
+
+            new MutationObserver(render).observe(select, {
+                attributes: true,
+                childList: true,
+                subtree: true
+            });
+
+            render();
+        });
+
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.isf-filter')) {
+                closeAll();
+            }
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') closeAll();
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initFilters);
+    } else {
+        initFilters();
+    }
+})();
+/* ISF_FILTER_UI_END */
+
+/* ISF_READABILITY_START */
+(() => {
+    function init() {
+        const get = id => document.getElementById(id);
+        const workspace = document.querySelector('.admin-workspace');
+        const bar = get('isfUnifiedChatBar');
+        const search = get('conversationSearch');
+        const searchButton = get('messageSearchButton');
+        const searchOptions = get('messageSearchOptions');
+        const searchTab = get('isfUnifiedChatTab');
+        const searchPage = get('searchPageMode');
+
+        if (!workspace || !bar || !search) return;
+
+        const userPanel = get('usersList')?.closest('.admin-panel') ||
+            [...workspace.children].find(el => el.contains(get('usersList')));
+
+        const listPanel = [...workspace.children].find(
+            el => el.contains(get('conversationsList'))
+        );
+
+        const detailPanel = [...workspace.children].find(
+            el => el.contains(get('messagesArea'))
+        );
+
+        userPanel?.classList.add('isf-user-column');
+        listPanel?.classList.add('isf-list-column');
+        detailPanel?.classList.add('isf-detail-column');
+
+        const filters = document.createElement('div');
+        filters.className = 'isf-top-search-filters';
+        filters.hidden = true;
+        bar.after(filters);
+
+        const controls = ['searchTargetWrap', 'messageSearchScope']
+            .map(get)
+            .filter(Boolean)
+            .map(el => el.closest('.isf-filter') || el);
+
+        const positions = controls.map(el => {
+            const marker = document.createComment('filter-position');
+            el.before(marker);
+            return { el, marker };
+        });
+
+        const isActive = el => el && (
+            el.classList.contains('active') ||
+            el.classList.contains('is-active') ||
+            el.getAttribute('aria-selected') === 'true'
+        );
+
+        function sync() {
+            const searching = Boolean(
+                isActive(searchTab) || isActive(searchPage)
+            );
+
+            workspace.classList.toggle('isf-wide-search', searching);
+            workspace.classList.toggle(
+                'isf-wide-direct',
+                !searching && isActive(get('adminDirectMode'))
+            );
+
+            filters.hidden = !searching || bar.hidden;
+
+            search.classList.toggle('isf-duplicate-search', searching);
+            searchButton?.classList.toggle('isf-duplicate-search', searching);
+
+            const hint = get('messageSearchHint');
+            hint?.classList.toggle('isf-duplicate-search', searching);
+
+            positions.forEach(({el, marker}) => {
+                if (searching) {
+                    if (el.parentElement !== filters) filters.append(el);
+                } else if (el.previousSibling !== marker) {
+                    marker.after(el);
+                }
+            });
+
+            if (searchOptions) {
+                searchOptions.classList.toggle(
+                    'isf-empty-search-options', searching
+                );
+            }
+        }
+
+        const labels = [
+            'ACCOUNTS', 'CONVERSATIONS',
+            'CHAT DETAIL', 'UNIFIED SEARCH'
+        ];
+
+        function cleanLabels() {
+            workspace.querySelectorAll('span, p, div, small').forEach(el => {
+                if (!el.children.length &&
+                    labels.includes(el.textContent.trim())) {
+                    el.classList.add('isf-hidden-label');
+                }
+            });
+        }
+
+        document.addEventListener('click', () => {
+            requestAnimationFrame(() => {
+                sync();
+                cleanLabels();
+            });
+        });
+
+        const observer = new MutationObserver(cleanLabels);
+        observer.observe(workspace, {
+            childList: true,
+            subtree: true
+        });
+
+        sync();
+        cleanLabels();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+/* ISF_READABILITY_END */
+
+
+
+/* ISF_PAGE_RESTORE_START */
+document.addEventListener('DOMContentLoaded', () => {
+    const ids = [
+        'dashboardMode',
+        'usersMode',
+        'chatsMode',
+        'adminDirectMode',
+        'adminGroupMode',
+        'isfUnifiedChatTab'
+    ];
+
+    const key = 'isf-admin-current-page';
+    const saved = sessionStorage.getItem(key);
+
+    if (ids.includes(saved)) {
+        if (['adminDirectMode', 'adminGroupMode',
+             'isfUnifiedChatTab'].includes(saved)) {
+            document.getElementById('chatsMode')?.click();
+        }
+
+        document.getElementById(saved)?.click();
+    }
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+
+        if (ids.includes(button.id)) {
+            sessionStorage.setItem(key, button.id);
+        }
+
+        if (button.id === 'searchPageMode') {
+            sessionStorage.setItem(key, 'isfUnifiedChatTab');
+        }
+    });
+});
+/* ISF_PAGE_RESTORE_END */
+
+/* ISF_DRILLDOWN_UI_START */
+(() => {
+    function init() {
+        const workspace = document.querySelector('.admin-workspace');
+        const usersList = document.getElementById('usersList');
+        const conversationsList = document.getElementById('conversationsList');
+        const messagesArea = document.getElementById('messagesArea');
+        const directMode = document.getElementById('adminDirectMode');
+        const chatsMode = document.getElementById('chatsMode');
+        const userSearch = document.getElementById('userSearch');
+
+        if (!workspace || !usersList || !conversationsList ||
+            !messagesArea || !directMode || !chatsMode || !userSearch) return;
+
+        const panels = [...workspace.children];
+        const usersPanel = panels.find(p => p.contains(usersList));
+        const listPanel = panels.find(p => p.contains(conversationsList));
+        const detailPanel = panels.find(p => p.contains(messagesArea));
+
+        if (!usersPanel || !listPanel || !detailPanel) return;
+
+        usersPanel.classList.add('isf-user-column');
+        listPanel.classList.add('isf-list-column');
+        detailPanel.classList.add('isf-detail-column');
+
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'isf-back-users';
+        back.textContent = '\u2190 \uc0ac\uc6a9\uc790 \ubaa9\ub85d';
+        back.hidden = true;
+        listPanel.prepend(back);
+
+        let selected = false;
+
+        function sync() {
+            const enabled =
+                chatsMode.classList.contains('active') &&
+                directMode.getAttribute('aria-selected') === 'true' &&
+                !workspace.classList.contains('group-mode');
+
+            workspace.classList.toggle('isf-drilldown', enabled);
+            workspace.classList.toggle('isf-show-users', enabled && !selected);
+
+            back.hidden = !enabled || !selected;
+
+            if (enabled) {
+                workspace.style.setProperty(
+                    'grid-template-columns',
+                    'minmax(0, 25fr) minmax(0, 75fr)',
+                    'important'
+                );
+
+                workspace.style.setProperty(
+                    'grid-template-areas', 'none', 'important'
+                );
+
+                workspace.style.setProperty(
+                    'width', '100%', 'important'
+                );
+            } else {
+                workspace.style.removeProperty('grid-template-columns');
+                workspace.style.removeProperty('grid-template-areas');
+                workspace.style.removeProperty('width');
+            }
+        }
+
+        usersList.addEventListener('click', event => {
+            if (!event.target.closest('[data-user-id]')) return;
+
+            selected = true;
+            sync();
+        });
+
+        back.addEventListener('click', () => {
+            selected = false;
+            userSearch.value = '';
+
+            userSearch.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape',
+                bubbles: true
+            }));
+
+            sync();
+        });
+
+        document.addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+
+            if (button.id === 'chatsMode' ||
+                button.id === 'adminDirectMode') {
+                selected = false;
+            }
+
+            requestAnimationFrame(sync);
+        });
+
+        const observer = new MutationObserver(sync);
+
+        [chatsMode, directMode].forEach(element => {
+            observer.observe(element, {
+                attributes: true,
+                attributeFilter: ['class', 'aria-selected']
+            });
+        });
+
+        sync();
+    }
+
+    if (document.readyState === 'complete') {
+        init();
+    } else {
+        window.addEventListener('load', init, { once: true });
+    }
+})();
+/* ISF_DRILLDOWN_UI_END */
+
+/* ISF_SEARCH_TABS_START */
+(() => {
+    function init() {
+        const workspace = document.querySelector('.admin-workspace');
+        const list = document.getElementById('conversationsList');
+        const scope = document.getElementById('messageSearchScope');
+        const searchBar = document.getElementById('isfUnifiedChatBar');
+        const searchButton = document.getElementById('messageSearchButton');
+        const searchInput = document.getElementById('conversationSearch');
+
+        if (!workspace || !list || !scope ||
+            !searchBar || !searchButton || !searchInput) return;
+
+        const tabs = document.createElement('div');
+        tabs.className = 'isf-result-tabs';
+
+        const options = [
+            ['all', '\uc804\uccb4'],
+            ['direct', '1:1'],
+            ['groups', '\uadf8\ub8f9']
+        ];
+
+        options.forEach(([value, label]) => {
+            const button = document.createElement('button');
+
+            button.type = 'button';
+            button.textContent = label;
+            button.dataset.scope = value;
+
+            button.addEventListener('click', () => {
+                scope.value = value;
+
+                scope.dispatchEvent(new Event('change', {
+                    bubbles: true
+                }));
+
+                update();
+
+                if (searchInput.value.trim().length >= 2) {
+                    searchButton.click();
+                }
+            });
+
+            tabs.appendChild(button);
+        });
+
+        list.before(tabs);
+
+        function update() {
+            const searching =
+                workspace.classList.contains('isf-wide-search') ||
+                workspace.classList.contains('search-mode');
+
+            tabs.hidden = !searching;
+
+            tabs.querySelectorAll('button').forEach(button => {
+                const active = button.dataset.scope === scope.value;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-pressed', String(active));
+            });
+        }
+
+        scope.addEventListener('change', update);
+
+        new MutationObserver(update).observe(workspace, {
+            attributes: true,
+            attributeFilter: ['class']
+        });
+
+        update();
+    }
+
+    if (document.readyState === 'complete') {
+        init();
+    } else {
+        window.addEventListener('load', init, { once: true });
+    }
+})();
+/* ISF_SEARCH_TABS_END */
+
+/* ISF_HIGHLIGHT_START */
+(() => {
+    function init() {
+        const bar = document.getElementById('isfUnifiedChatBar');
+        const messages = document.getElementById('messagesArea');
+        const results = document.getElementById('conversationsList');
+
+        if (!bar || !messages || !results) return;
+
+        const input = bar.querySelector('input');
+        if (!input) return;
+
+        let pending = false;
+
+        function update() {
+            pending = false;
+            observer.disconnect();
+
+            try {
+                [messages, results].forEach(root => {
+                    root.querySelectorAll('mark.isf-keyword').forEach(mark => {
+                        const parent = mark.parentNode;
+                        mark.replaceWith(document.createTextNode(mark.textContent));
+                        parent.normalize();
+                    });
+                });
+
+                const mode = document.getElementById('adminSearchMode');
+                const tab = document.getElementById('isfUnifiedChatTab');
+                const searching = [mode, tab].some(el => el && (
+                    el.classList.contains('active') ||
+                    el.getAttribute('aria-selected') === 'true'
+                ));
+
+                const query = input.value.trim();
+                if (!searching || !query) return;
+
+                const pattern = new RegExp(
+                    query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                    'gi'
+                );
+
+                const targets = [
+                    ...messages.querySelectorAll('.message-bubble'),
+                    ...results.querySelectorAll(
+                        '.search-result-card .conversation-preview, ' +
+                        '.search-result-card .conversation-card-title'
+                    )
+                ];
+
+                targets.forEach(target => {
+                    const walker = document.createTreeWalker(
+                        target, NodeFilter.SHOW_TEXT
+                    );
+
+                    const nodes = [];
+                    while (walker.nextNode()) {
+                        nodes.push(walker.currentNode);
+                    }
+
+                    nodes.forEach(node => {
+                        const value = node.nodeValue;
+                        pattern.lastIndex = 0;
+
+                        if (!pattern.test(value)) return;
+
+                        pattern.lastIndex = 0;
+                        const fragment = document.createDocumentFragment();
+                        let offset = 0;
+
+                        for (const match of value.matchAll(pattern)) {
+                            fragment.append(
+                                value.slice(offset, match.index)
+                            );
+
+                            const mark = document.createElement('mark');
+                            mark.className = 'isf-keyword';
+                            mark.textContent = match[0];
+                            fragment.append(mark);
+
+                            offset = match.index + match[0].length;
+                        }
+
+                        fragment.append(value.slice(offset));
+                        node.replaceWith(fragment);
+                    });
+                });
+            } finally {
+                observer.observe(messages, {
+                    childList: true,
+                    subtree: true
+                });
+
+                observer.observe(results, {
+                    childList: true,
+                    subtree: true
+                });
+            }
+        }
+
+        function schedule() {
+            if (pending) return;
+            pending = true;
+            requestAnimationFrame(update);
+        }
+
+        const observer = new MutationObserver(schedule);
+
+        input.addEventListener('input', schedule);
+        bar.addEventListener('submit', schedule);
+        document.addEventListener('click', schedule);
+
+        schedule();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+/* ISF_HIGHLIGHT_END */
+
+
+
+/* ISF_HIGHLIGHT_SCROLL_START */
+(() => {
+    function init() {
+        const area = document.getElementById('messagesArea');
+        const exportBtn = document.getElementById('exportButton');
+        const bar = document.getElementById('isfUnifiedChatBar');
+        const input = bar?.querySelector('input');
+
+        if (!area || !exportBtn || !input) return;
+
+        const nav = document.createElement('div');
+        nav.className = 'isf-find-nav';
+        nav.hidden = true;
+
+        nav.innerHTML = `
+            <span class="isf-find-word"></span>
+            <span class="isf-find-count">0 / 0</span>
+            <button type="button" aria-label="Previous" title="Previous">
+                <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+            </button>
+            <button type="button" aria-label="Next" title="Next">
+                <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+        `;
+
+        const actions = document.createElement('div');
+
+actions.style.cssText = `
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+`;
+
+exportBtn.before(actions);
+actions.append(nav, exportBtn);
+
+nav.style.marginRight = '0';
+
+        const word = nav.querySelector('.isf-find-word');
+        const count = nav.querySelector('.isf-find-count');
+        const buttons = nav.querySelectorAll('button');
+
+        let marks = [];
+        let index = 0;
+        let signature = '';
+        let timer;
+
+        function show(scroll = true) {
+            marks.forEach((mark, i) => {
+                mark.classList.toggle('isf-current-match', i === index);
+            });
+
+            count.textContent = `${index + 1} / ${marks.length}`;
+
+            if (!scroll || !marks[index]) return;
+
+            const target = marks[index];
+            const top =
+                target.getBoundingClientRect().top -
+                area.getBoundingClientRect().top +
+                area.scrollTop -
+                area.clientHeight / 2 +
+                target.offsetHeight / 2;
+
+            area.scrollTo({
+                top: Math.max(0, top),
+                behavior: 'instant'
+            });
+        }
+
+        function refresh() {
+            const query = input.value.trim();
+            marks = [...area.querySelectorAll('mark.isf-keyword')];
+
+            nav.hidden = !query || !marks.length;
+
+            if (nav.hidden) {
+                signature = '';
+                index = 0;
+                return;
+            }
+
+            word.textContent = query;
+
+            nav.style.height =
+                `${exportBtn.getBoundingClientRect().height}px`;
+
+            nav.style.borderRadius =
+                getComputedStyle(exportBtn).borderRadius;
+
+            const nextSignature = JSON.stringify([
+                query,
+                area.textContent,
+                marks.length
+            ]);
+
+            const changed = nextSignature !== signature;
+            signature = nextSignature;
+
+            if (changed) {
+                const hit = area.querySelector(
+                    '.search-hit-highlight mark.isf-keyword'
+                );
+
+                index = Math.max(0, marks.indexOf(hit));
+            }
+
+            index = Math.min(index, marks.length - 1);
+            show(changed);
+        }
+
+        function move(step) {
+            if (!marks.length) return;
+            index = (index + step + marks.length) % marks.length;
+            show();
+        }
+
+        buttons[0].addEventListener('click', () => move(-1));
+        buttons[1].addEventListener('click', () => move(1));
+
+        function schedule() {
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 180);
+        }
+
+        new MutationObserver(schedule).observe(area, {
+            childList: true,
+            subtree: true
+        });
+
+        input.addEventListener('input', schedule);
+        schedule();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+/* ISF_HIGHLIGHT_SCROLL_END */

@@ -341,57 +341,102 @@ def _run_ai_job(app, job_id, gemini_api_key):
             if attachment is None:
                 attachment = _load_recent_group_attachment(job.room_id, job.prompt)
 
-            with app.test_request_context("/api/groups/ai-worker", method="POST"):
-                if gemini_api_key:
-                    session["api_key"] = gemini_api_key
-                result = generate_ai_answer(
-                    job.provider,
-                    history,
-                    job.prompt,
-                    attachment=attachment,
-                    user_id=job.requested_by,
-                    conversation_id=None,
-                    timeout_seconds=AI_JOB_TIMEOUT_SECONDS,
-                    group_mode=True,
-                    group_id=job.room_id,
-                )
-
-            answer = str(result[0] or "").strip() or "답변을 만들지 못했습니다. 다시 요청해 주세요."
-            model_name = str(result[1] or job.provider)[:100]
-            assets = result[2] if len(result) > 2 and isinstance(result[2], list) else []
-            job = db.session.get(GroupAIJob, job_id)
-            if not job or job.status != "running":
-                cleanup_generated_files(getattr(g, "generated_media_paths", []))
-                return
-            ai_message = GroupMessage(
-                room_id=job.room_id,
-                user_id=None,
-                sender_name=f"AI · {model_name[:45]}",
-                sender_type="ai",
-                content=answer[:MAX_GROUP_MESSAGE_CHARS],
+            providers = (
+                snapshot.get("providers") or [job.provider]
+                if isinstance(snapshot, dict)
+                else [job.provider]
             )
-            db.session.add(ai_message)
-            db.session.flush()
-            asset_ids = [
-                asset.get("id") for asset in assets
-                if isinstance(asset, dict) and asset.get("id")
-            ]
-            if asset_ids:
-                GroupAttachment.query.filter(
-                    GroupAttachment.room_id == job.room_id,
-                    GroupAttachment.id.in_(asset_ids),
-                ).update({"message_id": ai_message.id}, synchronize_session=False)
-            job.status = "completed"
-            job.finished_at = utc_now()
-            room = db.session.get(GroupRoom, job.room_id)
-            if room:
-                room.updated_at = utc_now()
-            db.session.commit()
-            getattr(g, "generated_media_paths", []).clear()
-            try:
-                _INDEX_EXECUTOR.submit(_index_group_message, app, job.room_id, ai_message.id)
-            except RuntimeError:
-                app.logger.warning("그룹 AI 메시지 벡터 색인을 예약하지 못했습니다.")
+            providers = list(dict.fromkeys(
+                p for p in providers
+                if p in ("gpt", "claude", "gemini")
+            )) or [job.provider]
+
+            succeeded = 0
+            for provider in providers:
+                job = db.session.get(GroupAIJob, job_id)
+                if not job or job.status != "running":
+                    return
+
+                try:
+                    with app.test_request_context("/api/groups/ai-worker", method="POST"):
+                        if gemini_api_key:
+                            session["api_key"] = gemini_api_key
+                        result = generate_ai_answer(
+                            provider,
+                            history,
+                            job.prompt,
+                            attachment=attachment,
+                            user_id=job.requested_by,
+                            conversation_id=None,
+                            timeout_seconds=AI_JOB_TIMEOUT_SECONDS,
+                            group_mode=True,
+                            group_id=job.room_id,
+                        )
+                except Exception:
+                    cleanup_generated_files(
+                        getattr(g, "generated_media_paths", [])
+                    )
+                    getattr(g, "generated_media_paths", []).clear()
+                    db.session.rollback()
+                    app.logger.exception(
+                        "Group AI error: %s (job=%s)",
+                        provider, job_id
+                    )
+                    job = db.session.get(GroupAIJob, job_id)
+                    if not job or job.status != "running":
+                        return
+                    db.session.add(GroupMessage(
+                        room_id=job.room_id,
+                        user_id=None,
+                        sender_name=f"AI - {provider.upper()}",
+                        sender_type="ai",
+                        content="AI \uc751\ub2f5 \uc0dd\uc131\uc5d0 \uc2e4\ud328\ud588\uc2b5\ub2c8\ub2e4.",
+                    ))
+                    db.session.commit()
+                    continue
+
+                answer = str(result[0] or "").strip() or "답변을 만들지 못했습니다. 다시 요청해 주세요."
+                model_name = str(result[1] or provider)[:100]
+                assets = result[2] if len(result) > 2 and isinstance(result[2], list) else []
+                job = db.session.get(GroupAIJob, job_id)
+                if not job or job.status != "running":
+                    cleanup_generated_files(getattr(g, "generated_media_paths", []))
+                    return
+                ai_message = GroupMessage(
+                    room_id=job.room_id,
+                    user_id=None,
+                    sender_name=f"AI · {model_name[:45]}",
+                    sender_type="ai",
+                    content=answer[:MAX_GROUP_MESSAGE_CHARS],
+                )
+                db.session.add(ai_message)
+                db.session.flush()
+                asset_ids = [
+                    asset.get("id") for asset in assets
+                    if isinstance(asset, dict) and asset.get("id")
+                ]
+                if asset_ids:
+                    GroupAttachment.query.filter(
+                        GroupAttachment.room_id == job.room_id,
+                        GroupAttachment.id.in_(asset_ids),
+                    ).update({"message_id": ai_message.id}, synchronize_session=False)
+                room = db.session.get(GroupRoom, job.room_id)
+                if room:
+                    room.updated_at = utc_now()
+                db.session.commit()
+                getattr(g, "generated_media_paths", []).clear()
+                try:
+                    _INDEX_EXECUTOR.submit(_index_group_message, app, job.room_id, ai_message.id)
+                except RuntimeError:
+                    app.logger.warning("그룹 AI 메시지 벡터 색인을 예약하지 못했습니다.")
+                succeeded += 1
+
+            job = db.session.get(GroupAIJob, job_id)
+            if job and job.status == "running":
+                job.status = "completed" if succeeded else "failed"
+                job.finished_at = utc_now()
+                db.session.commit()
+
         except Exception:
             cleanup_generated_files(getattr(g, "generated_media_paths", []))
             db.session.rollback()
@@ -760,7 +805,19 @@ def send_group_message(room_id):
     now = utc_now()
     try:
         history = _compact_group_history(room.id) if is_ai_request else None
-        provider = normalize_provider(data.get("model", "gpt")) if is_ai_request else None
+        providers = []
+        if is_ai_request:
+            requested = data.get("models")
+            if not isinstance(requested, list) or not requested:
+                requested = [data.get("model", "gpt")]
+            providers = list(dict.fromkeys(
+                item for item in requested
+                if isinstance(item, str)
+                and item in ("gpt", "claude", "gemini")
+            ))
+            if not providers:
+                providers = ["gpt"]
+        provider = providers[0] if providers else None
         user_message = GroupMessage(
             room_id=room.id,
             user_id=user.id,
@@ -792,6 +849,7 @@ def send_group_message(room_id):
                     "messages": history,
                     "attachment_id": uploaded.get("id") if uploaded else None,
                     "request_message_id": user_message.id,
+                    "providers": providers,
                 },
                 status="queued",
                 created_at=now,
@@ -802,7 +860,7 @@ def send_group_message(room_id):
         if job:
             job_id = job.id
             app = current_app._get_current_object()
-            api_key = session.get("api_key") if provider == "gemini" else None
+            api_key = session.get("api_key") if "gemini" in providers else None
             try:
                 _AI_EXECUTOR.submit(_run_ai_job, app, job_id, api_key)
             except Exception:

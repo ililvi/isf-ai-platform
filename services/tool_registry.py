@@ -162,22 +162,79 @@ def _calculate(expression):
 
 
 def _get_weather(location):
-    geo = requests.get("https://geocoding-api.open-meteo.com/v1/search", params={
-        "name": location, "count": 1, "language": "ko", "format": "json",
-    }, timeout=8)
-    geo.raise_for_status()
-    matches = geo.json().get("results", [])
+    location = str(location or "").strip()
+
+    aliases = {
+        "\uc11c\uc6b8": "Seoul",
+        "\uc11c\uc6b8\uc2dc": "Seoul",
+        "\uc11c\uc6b8\ud2b9\ubcc4\uc2dc": "Seoul",
+        "\ubd80\uc0b0": "Busan",
+        "\uc778\ucc9c": "Incheon",
+        "\ub300\uad6c": "Daegu",
+        "\ub300\uc804": "Daejeon",
+        "\uad11\uc8fc": "Gwangju",
+        "\uc6b8\uc0b0": "Ulsan",
+        "\uc81c\uc8fc": "Jeju",
+        "\uc804\uc8fc": "Jeonju",
+        "\uc218\uc6d0": "Suwon",
+        "\uae40\uc81c": "Gimje",
+    }
+
+    queries = list(dict.fromkeys([
+        aliases.get(location, location),
+        location,
+        location.split(",")[0].strip(),
+    ]))
+
+    matches = []
+
+    for query in queries:
+        if not query:
+            continue
+
+        geo = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={
+                "name": query,
+                "count": 1,
+                "language": "ko",
+                "format": "json",
+            },
+            timeout=8,
+        )
+        geo.raise_for_status()
+        matches = geo.json().get("results", [])
+
+        if matches:
+            break
+
     if not matches:
-        return {"error": "지역을 찾을 수 없습니다.", "location": location}
+        logger.warning("Weather location not found: %r", location)
+        return {
+            "error": "\uc9c0\uc5ed\uc744 \ucc3e\uc744 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.",
+            "location": location,
+        }
+
     place = matches[0]
-    weather = requests.get("https://api.open-meteo.com/v1/forecast", params={
-        "latitude": place["latitude"], "longitude": place["longitude"],
-        "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
-        "timezone": "auto",
-    }, timeout=8)
+
+    weather = requests.get(
+        "https://api.open-meteo.com/v1/forecast",
+        params={
+            "latitude": place["latitude"],
+            "longitude": place["longitude"],
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+            "timezone": "auto",
+        },
+        timeout=8,
+    )
     weather.raise_for_status()
-    return {"source": "https://open-meteo.com/", "location": place.get("name"),
-            "country": place.get("country"), "current": weather.json().get("current")}
+
+    return {
+        "source": "https://open-meteo.com/",
+        "location": place.get("name"),
+        "country": place.get("country"),
+        "current": weather.json().get("current"),
+    }
 
 
 def _convert_currency(amount, base, target):
