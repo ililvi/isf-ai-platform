@@ -2366,13 +2366,13 @@ button {
 
 .comparison-grid {
     width: 100%;
-    max-width: 1200px;
+    max-width: 780px;
     gap: 20px;
     align-items: stretch;
 }
 
 .comparison-grid[style*="--model-count: 3"] {
-    max-width: 1500px;
+    max-width: 780px;
 }
 
 .comparison-card {
@@ -3233,7 +3233,7 @@ button {
     padding: 5px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 14px;
-    background: #202124;
+    background: #1E3048;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
     color: #f8f9fa;
     box-sizing: border-box;
@@ -3260,7 +3260,7 @@ button {
 .selection-ask-menu-button:hover,
 .selection-ask-menu-button:focus-visible {
     outline: none;
-    background: rgba(255, 255, 255, 0.1);
+    background: #29415F;
 }
 
 @media (max-width: 600px) {

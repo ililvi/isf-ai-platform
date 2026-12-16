@@ -2375,6 +2375,7 @@ async function flushConversation() {
             });
             if (currentThreadId === threadId) {
                 currentServerVersion = data.version;
+                void loadChatHistory();
                 if (currentRevision !== revision) {
                     setSyncStatus('이전 묶음 저장 완료. 새 메시지를 이어서 서버에 저장합니다.');
                     scheduleConversationSync();
