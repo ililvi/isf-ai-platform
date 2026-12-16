@@ -203,18 +203,25 @@ python app.py
 
 [로그인 및 회원가입]
 <img width="1340" height="713" alt="01-login" src="https://github.com/user-attachments/assets/1bc156ce-5fd2-4a08-84ef-57d067fb3979" />
+
 [개인 대화와 모델 선택]
 <img width="1919" height="1020" alt="02-personal-chat" src="https://github.com/user-attachments/assets/fd977038-7b82-4b0d-8325-e134ed23d6bd" />
+
 [다중 모델 답변 비교]
 <img width="243" height="265" alt="03-multi-model" src="https://github.com/user-attachments/assets/7ab1f3fe-29e7-4343-967f-251b75694988" />
+
 [파일 첨부 및 AI 도구]
 <img width="661" height="450" alt="04-files-and-tools" src="https://github.com/user-attachments/assets/0ac84ed0-ed09-400e-bdb6-2bdb5a92fd16" />
+
 [프로젝트와 대화 기록]
 <img width="271" height="505" alt="05-projects-and-history" src="https://github.com/user-attachments/assets/fc2b67d4-122a-46d7-bc29-9bee7b2f26e1" />
+
 [초대 링크 그룹 대화]
 <img width="267" height="336" alt="06-group-chat" src="https://github.com/user-attachments/assets/19411abe-47a6-4b34-a9f2-9e1c5e1e19e0" />
+
 [관리자 대화 모니터링]
 <img width="1099" height="515" alt="07-admin-console" src="https://github.com/user-attachments/assets/1615844d-cdf6-4d1b-b8cc-3e38d57db16c" />
+
 [관리자 키워드·의미 검색]
 <img width="658" height="166" alt="8" src="https://github.com/user-attachments/assets/aee16122-fc99-450b-a32b-cee39094802a" />
 
