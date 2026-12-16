@@ -1,0 +1,25 @@
+{
+    "id": "/",
+    "name": "ISF AI - 통합 AI 플랫폼",
+    "short_name": "ISF AI",
+    "description": "하나의 공간에서 다양한 AI를 만나보세요",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#142b53",
+    "lang": "ko",
+    "icons": [
+      {
+        "src": "/static/icons/icon-192.png",
+        "sizes": "192x192",
+        "type": "image/png"
+      },
+      {
+        "src": "/static/icons/icon-512.png",
+        "sizes": "512x512",
+        "type": "image/png"
+      }
+    ]
+  }
+  
