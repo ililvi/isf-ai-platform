@@ -211,7 +211,8 @@ python app.py
 
 [다중 모델 답변 비교]
 <p align="center">
-<img width="243" height="265" alt="03-multi-model" src="https://github.com/user-attachments/assets/7ab1f3fe-29e7-4343-967f-251b75694988" /></p>
+<img width="1280" height="662" alt="KakaoTalk_20261216_110932308" src="https://github.com/user-attachments/assets/6e6647c7-6415-4baa-8445-708407d6d75d" />
+</p>
 
 [파일 첨부 및 AI 도구]
 <p align="center">
